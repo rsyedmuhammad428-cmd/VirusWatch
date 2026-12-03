@@ -22,6 +22,7 @@ from app.core.auth import TokenVerifier
 from app.core.errors import register_exception_handlers
 from app.core.logging_config import configure_logging, get_logger
 from app.core.middleware import BodySizeLimitMiddleware, RequestContextMiddleware
+from app.core.rate_limit import RateLimitMiddleware
 from app.db import Database
 
 
@@ -79,8 +80,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.db = Database(db_url) if db_url else None
     app.state.refresh_tasks = {}  # slug -> asyncio.Task for manual refreshes in progress
 
-    # add_middleware: last added is outermost. Order: CORS > request context > size limit.
+    # add_middleware: last added is outermost.
+    # Order: CORS > request context > rate limit > size limit (429s carry CORS + request id).
     app.add_middleware(BodySizeLimitMiddleware, max_bytes=settings.max_request_bytes)
+    if settings.rate_limit_enabled:
+        app.add_middleware(
+            RateLimitMiddleware,
+            general_per_minute=settings.rate_limit_per_minute,
+            ai_per_minute=settings.ai_rate_limit_per_minute,
+            trusted_proxy_count=settings.trusted_proxy_count,
+        )
     app.add_middleware(RequestContextMiddleware)
     app.add_middleware(
         CORSMiddleware,
@@ -90,7 +99,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
         expose_headers=[
             "X-Request-ID", "X-Total-Count", "X-Exported-Count", "X-Truncated",
-            "X-Restricted-Excluded",
+            "X-Restricted-Excluded", "Retry-After",
         ],
         max_age=600,
     )

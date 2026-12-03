@@ -442,7 +442,7 @@ Verified means "actually executed in the build sandbox"; the sandbox had no PyPI
 | Cross-source comparability guard (`tests/surveillance/test_cross_source_comparability.py`) | **Tested** against real parsed CDC/NIH data: new indicator slugs are excluded from cross-country comparison by default, CDC's two NREVSS lab types can't be pooled, NIH counts can't be compared as a rate, and each connector's country scoping is proven, not assumed |
 | 8 newly attached datasets (Kaggle/OpenDengue dengue, Malaria Atlas Project, Project Tycho, a third-party KP district-week compilation, a research paper) | **Validated and cataloged** (`data/provenance/manifest.json`, `docs/DATASET_AUDIT_REPORT.md` §9) — licence, data class, coverage, known issues; **not ingested** as observations this phase |
 | Phase 8 | Done: intelligent-agent enhancement (currently-flagged signal → disease-specific, cited protection guidance), malaria + measles RAG documents, endpoint docs + samples, `docs/FRONTEND_INTEGRATION.md`, route-auth-vs-docs test (`docs/PHASE8_REPORT.md`) |
-| Phase 9 | Not started (evaluation, exports, deployment) |
+| Phase 9 | **In progress.** Evaluation: E0-E3 done and reproducible (`research/`), E4 (AI) incomplete. Exports: full filtered CSV export done; research bulk export and `allow_public_export` enforcement pending. Deployment: per-client rate limiting added (`app/core/rate_limit.py`); hosting not set up yet |
 
 ## Roadmap
 
@@ -454,7 +454,7 @@ not connected) →
 7 NIH + CDC additional data sources (done, see `docs/PHASE7_REPORT.md`; CDC FluView and NIH
 bulletin connectors tested end to end against real files, CDC NWSS documented as a real source with
 no connector yet) →
-8 frontend integration docs → 9 evaluation, exports, deployment.
+8 frontend integration (done) → 9 evaluation, exports, deployment (in progress, see Status).
 
 The master spec (`Prompt.txt`) defines **9 phases** in total: 1 skeleton, 2 schema/RLS/auth,
 3 WHO FluNet ingestion, 4 analysis + surveillance API, 5 RAG + Gemini, 6 Resend

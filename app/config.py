@@ -65,6 +65,13 @@ class Settings(BaseSettings):
     # when a separate `python -m app.cli scheduler` worker or `ingest-due` cron job is used.
     ingestion_scheduler_enabled: bool = True
     ingestion_scheduler_tick_seconds: int = Field(300, ge=30, le=3600)
+    # Per-client-IP request limits per minute (per API process). AI routes spend Gemini quota.
+    rate_limit_enabled: bool = True
+    rate_limit_per_minute: int = Field(300, ge=1, le=100_000)
+    ai_rate_limit_per_minute: int = Field(10, ge=1, le=10_000)
+    # Number of reverse proxies in front of the API that append to X-Forwarded-For (0 = none;
+    # the socket address is used). Set to 1 behind a single load balancer / PaaS router.
+    trusted_proxy_count: int = Field(0, ge=0, le=5)
 
     @field_validator("log_level", mode="before")
     @classmethod
