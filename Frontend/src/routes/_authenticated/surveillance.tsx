@@ -1,7 +1,7 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { useState, type MouseEvent } from "react";
+import { createFileRoute } from "@tanstack/react-router";
+import { useMemo, useState, type MouseEvent } from "react";
 import { toast } from "sonner";
-import { ArrowUpDown, Download, ExternalLink, Search } from "lucide-react";
+import { ArrowUpDown, Download, ExternalLink, Loader2, Search } from "lucide-react";
 
 import { AppLayout } from "@/components/app-layout";
 import {
@@ -37,8 +37,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useBackendQuery, useBackendStatus } from "@/lib/api/hooks";
-import { api, endpoints, type ObservationQuery } from "@/lib/api/endpoints";
-import { getConfiguredBaseUrl } from "@/lib/api/client";
+import { api, type ObservationQuery } from "@/lib/api/endpoints";
 import { useGlobalFilters } from "@/lib/filters";
 import {
   formatDate,
@@ -47,6 +46,7 @@ import {
   geographicLevelLabel,
 } from "@/lib/format";
 import type { Observation } from "@/lib/api/types";
+import { buildObservationFilterOptions, withCurrent } from "@/lib/observation-filters";
 
 export const Route = createFileRoute("/_authenticated/surveillance")({
   head: () => ({
@@ -78,8 +78,7 @@ function SurveillancePage() {
   const [sort, setSort] = useState("period_start");
   const [order, setOrder] = useState<"asc" | "desc">("desc");
   const [detail, setDetail] = useState<Observation | null>(null);
-
-  const diseases = useBackendQuery(["diseases"], (signal) => api.getDiseases(signal), status);
+  const [exporting, setExporting] = useState(false);
 
   const query: ObservationQuery = {
     disease: filters.disease || undefined,
@@ -102,9 +101,16 @@ function SurveillancePage() {
     status,
   );
 
+  // Filter choices come from the series the caller may see (admins also see restricted ones).
+  const catalog = useBackendQuery(["series-catalog"], (signal) => api.listSeries({}, signal), status);
+  const options = useMemo(
+    () => buildObservationFilterOptions(catalog.data ?? []),
+    [catalog.data],
+  );
+
   const rows = observations.data?.items ?? [];
-  const total = observations.data?.total ?? null;
-  const pageCount = total !== null ? Math.max(1, Math.ceil(total / PAGE_SIZE)) : null;
+  const total = observations.data?.total ?? 0;
+  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   function toggleSort(column: string) {
     if (sort === column) {
@@ -116,27 +122,33 @@ function SurveillancePage() {
     setPage(1);
   }
 
+  /** Downloads the COMPLETE filtered dataset from the server (not just the visible page). */
   async function exportCsv() {
-    const base = getConfiguredBaseUrl();
-    if (!base) return;
+    setExporting(true);
     try {
-      const params = new URLSearchParams();
-      Object.entries(query).forEach(([k, v]) => {
-        if (v !== undefined && v !== null) params.set(k, String(v));
-      });
-      const response = await fetch(`${base}${endpoints.observationExport}?${params}`, {
-        headers: { Accept: "text/csv" },
-      });
-      if (!response.ok) throw new Error(`Export failed (${response.status})`);
-      const blob = await response.blob();
-      const url = URL.createObjectURL(blob);
+      const { page: _page, page_size: _size, ...filtersOnly } = query;
+      const result = await api.exportObservations(filtersOnly);
+      const url = URL.createObjectURL(result.blob);
       const anchor = document.createElement("a");
       anchor.href = url;
-      anchor.download = "viruswatch-observations.csv";
+      anchor.download = `viruswatch-observations-${new Date().toISOString().slice(0, 10)}.csv`;
       anchor.click();
-      URL.revokeObjectURL(url);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      const exported = result.exported ?? 0;
+      const notes: string[] = [];
+      if (result.truncated && result.total !== null) {
+        notes.push(`limited to the first ${exported.toLocaleString()} of ${result.total.toLocaleString()} rows — narrow the filters for the rest`);
+      }
+      if (result.restrictedExcluded && total > (result.total ?? 0)) {
+        notes.push("restricted sources are never exported");
+      }
+      const message = `Exported ${exported.toLocaleString()} observation${exported === 1 ? "" : "s"}`;
+      if (notes.length) toast.warning(`${message}; ${notes.join("; ")}.`);
+      else toast.success(`${message}.`);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Export failed");
+    } finally {
+      setExporting(false);
     }
   }
 
@@ -153,7 +165,7 @@ function SurveillancePage() {
         <BackendStateCard status={status} baseUrl={baseUrl} onRetry={recheck} />
 
         {/* Filters */}
-        <div className="grid gap-3 rounded-xl border border-border bg-card p-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-6">
+        <div className="grid gap-3 rounded-xl border border-border bg-card p-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
           <FilterSelect
             label="Disease"
             value={filters.disease}
@@ -162,48 +174,58 @@ function SurveillancePage() {
               setPage(1);
             }}
             placeholder="All diseases"
-            options={(diseases.data ?? []).map((d) => ({ value: d.slug, label: d.name }))}
-            disabled={!ready}
+            options={withCurrent(options.diseases, filters.disease)}
+            disabled={!ready || catalog.isPending}
           />
-          <div className="space-y-1.5">
-            <Label className="text-xs text-muted-foreground">Geography</Label>
-            <Input
-              placeholder="e.g. Karachi"
-              value={filters.geography}
-              onChange={(e) => {
-                setFilter("geography", e.target.value);
-                setPage(1);
-              }}
-              disabled={!ready}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label className="text-xs text-muted-foreground">Indicator</Label>
-            <Input
-              placeholder="e.g. Influenza A"
-              value={indicator}
-              onChange={(e) => {
-                setIndicator(e.target.value);
-                setPage(1);
-              }}
-              disabled={!ready}
-            />
-          </div>
           <FilterSelect
-            label="Quality"
+            label="Geography"
+            value={filters.geography}
+            onChange={(v) => {
+              setFilter("geography", v);
+              setPage(1);
+            }}
+            placeholder="All geographies"
+            options={withCurrent(options.geographies, filters.geography)}
+            disabled={!ready || catalog.isPending}
+          />
+          <FilterSelect
+            label="Indicator"
+            value={indicator}
+            onChange={(v) => {
+              setIndicator(v);
+              setPage(1);
+            }}
+            placeholder="All indicators"
+            options={withCurrent(options.indicators, indicator)}
+            disabled={!ready || catalog.isPending}
+          />
+          <FilterSelect
+            label="Data status"
             value={quality}
             onChange={(v) => {
               setQuality(v);
               setPage(1);
             }}
-            placeholder="Any quality"
+            placeholder="Any status"
             options={[
-              { value: "ok", label: "OK" },
-              { value: "stale", label: "Stale" },
-              { value: "incomplete", label: "Incomplete" },
-              { value: "unverified", label: "Unverified" },
+              { value: "reported", label: "Reported" },
+              { value: "provisional", label: "Provisional" },
+              { value: "revised", label: "Revised" },
+              { value: "estimated", label: "Estimated" },
+              { value: "missing", label: "Missing" },
             ]}
             disabled={!ready}
+          />
+          <FilterSelect
+            label="Source"
+            value={source}
+            onChange={(v) => {
+              setSource(v);
+              setPage(1);
+            }}
+            placeholder="All sources"
+            options={withCurrent(options.sources, source)}
+            disabled={!ready || catalog.isPending}
           />
           <div className="space-y-1.5">
             <Label className="text-xs text-muted-foreground">Period from</Label>
@@ -245,9 +267,15 @@ function SurveillancePage() {
               disabled={!ready}
             />
           </div>
-          <Button variant="outline" size="sm" onClick={exportCsv} disabled={!ready}>
-            <Download />
-            Export CSV
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={exportCsv}
+            disabled={!ready || exporting || total === 0}
+            title="Downloads every observation matching the current filters, not only this page"
+          >
+            {exporting ? <Loader2 className="animate-spin" /> : <Download />}
+            Export filtered CSV
           </Button>
           <p className="ml-auto text-xs text-muted-foreground">
             Indicators differ in definition and denominator — compare with care.
@@ -335,7 +363,7 @@ function SurveillancePage() {
         )}
 
         {/* Pagination */}
-        {ready && total !== null && pageCount !== null ? (
+        {ready ? (
           <div className="flex items-center justify-between">
             <p className="tnum text-sm text-muted-foreground">
               {total.toLocaleString()} observations
@@ -478,9 +506,9 @@ function SortableHead({
 function QualityBadge({ status }: { status?: string | null | undefined }) {
   if (!status) return <span className="text-muted-foreground">—</span>;
   const tone =
-    status === "ok"
+    status === "reported"
       ? "border-positive/30 bg-positive/10 text-positive-foreground"
-      : status === "stale" || status === "incomplete"
+      : status === "provisional" || status === "estimated" || status === "revised"
         ? "border-warning/40 bg-warning/10 text-warning-foreground"
         : "border-border bg-muted text-muted-foreground";
   return (

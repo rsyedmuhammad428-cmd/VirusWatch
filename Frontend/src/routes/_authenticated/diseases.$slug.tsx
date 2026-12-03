@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { AlertTriangle, ArrowLeft, FileText, Info } from "lucide-react";
 
 import { AppLayout } from "@/components/app-layout";
-import { SurveillanceLineChart } from "@/components/charts";
+import { SeriesExplorer } from "@/components/series-explorer";
 import {
   BackendStateCard,
   EmptyState,
@@ -15,7 +15,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { useBackendQuery, useBackendStatus } from "@/lib/api/hooks";
 import { api } from "@/lib/api/endpoints";
 import { formatPeriod, formatValueWithUnit, relativeTime } from "@/lib/format";
-import type { TimeSeriesPoint } from "@/lib/api/types";
 
 export const Route = createFileRoute("/_authenticated/diseases/$slug")({
   head: ({ params }) => ({
@@ -36,11 +35,6 @@ function DiseaseDetailPage() {
   const { status, baseUrl, recheck } = useBackendStatus();
 
   const disease = useBackendQuery(["disease", slug], (signal) => api.getDisease(slug, signal), status);
-  const series = useBackendQuery(
-    ["disease-series", slug],
-    (signal) => api.getDiseaseSeries(slug, signal) as Promise<TimeSeriesPoint[]>,
-    status,
-  );
   const anomalies = useBackendQuery(["anomalies"], (signal) => api.getAnomalies(signal), status);
   const reports = useBackendQuery(["reports"], (signal) => api.getReports(signal), status);
 
@@ -92,26 +86,15 @@ function DiseaseDetailPage() {
           <CardHeader>
             <CardTitle className="text-base">Historical observations</CardTitle>
             <CardDescription>
-              Available reporting periods. Gaps are missing observations, not zeros.
+              Choose one stored series (source, geography, indicator, pathogen, stream and unit
+              are never mixed). Gaps are missing observations, not zeros.
             </CardDescription>
           </CardHeader>
           <CardContent>
             {status !== "ready" ? (
-              <UnavailableSection title="Trend chart" endpoint="/api/diseases/{slug}/series" />
-            ) : series.isPending ? (
-              <div className="h-[260px] animate-pulse rounded-lg bg-muted" />
-            ) : series.isError ? (
-              <ErrorState description={series.error.message} onRetry={() => series.refetch()} />
-            ) : !series.data?.length ? (
-              <EmptyState title="No observations available" />
+              <UnavailableSection title="Trend chart" endpoint="/api/series" />
             ) : (
-              <>
-                <SurveillanceLineChart data={series.data} seriesLabel={name} />
-                <p className="tnum mt-3 text-xs text-muted-foreground">
-                  {series.data.filter((p) => p.value !== null).length} of {series.data.length}{" "}
-                  periods reported · unit: {series.data.find((p) => p.unit)?.unit ?? "—"}
-                </p>
-              </>
+              <SeriesExplorer status={status} filters={{ disease: slug }} emptyTitle="No stored series for this disease" />
             )}
           </CardContent>
         </Card>
@@ -119,18 +102,18 @@ function DiseaseDetailPage() {
         {/* Regional comparison */}
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Regional comparisons</CardTitle>
+            <CardTitle className="text-base">Regional (sub-national) comparisons</CardTitle>
             <CardDescription>
               Only shown where the backend confirms compatible, like-for-like indicators.
             </CardDescription>
           </CardHeader>
           <CardContent>
             {status !== "ready" ? (
-              <UnavailableSection title="Regional comparisons" reason="Requires region-resolved series from the backend." />
+              <UnavailableSection title="Regional comparisons" reason="Requires the backend." />
             ) : (
               <EmptyState
-                title="No compatible regional series reported"
-                description="The backend has not marked any regional comparison as compatible for this disease."
+                title="No sub-national series stored"
+                description="Every stored series for this disease is national-level. Province or district values are not inferred from national totals, so no regional comparison is shown. Country comparisons of rates are available in the AI Chart assistant."
               />
             )}
           </CardContent>

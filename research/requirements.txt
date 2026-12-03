@@ -1,0 +1,3 @@
+# Research scripts only (figures). The application's requirements are in requirements.txt.
+matplotlib==3.10.9
+numpy>=2.0

@@ -5,6 +5,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1
 
 WORKDIR /srv
+# poppler-utils (pdftotext/pdfinfo) is required to parse NIH bulletin PDFs and RAG documents.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends poppler-utils \
+    && rm -rf /var/lib/apt/lists/*
 COPY pyproject.toml ./
 COPY app ./app
 RUN pip install . && useradd --system --uid 10001 --no-create-home viruswatch

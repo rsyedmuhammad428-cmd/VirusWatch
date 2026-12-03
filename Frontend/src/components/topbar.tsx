@@ -22,7 +22,9 @@ import { api } from "@/lib/api/endpoints";
 import { supabase } from "@/integrations/supabase/client";
 
 interface ProfileInfo {
+  /** public.profiles.preferred_name */
   display_name: string | null;
+  /** From the signed-in account (profiles has no email column). */
   email: string | null;
 }
 
@@ -35,13 +37,11 @@ function useProfile(): ProfileInfo | null {
       if (!user || cancelled) return;
       const { data } = await supabase
         .from("profiles")
-        .select("display_name, email")
+        .select("preferred_name")
         .eq("id", user.id)
         .maybeSingle();
       if (!cancelled) {
-        setProfile(
-          data ?? { display_name: null, email: user.email ?? null },
-        );
+        setProfile({ display_name: data?.preferred_name ?? null, email: user.email ?? null });
       }
     })();
     return () => {
@@ -91,6 +91,7 @@ export function Topbar() {
           cadence={freshness.data?.reporting_cadence}
           lastRetrieval={freshness.data?.last_successful_retrieval}
           freshness={freshness.data?.freshness_status}
+          latestPeriodEnd={freshness.data?.latest_reporting_period_end}
         />
         <DropdownMenu>
           <DropdownMenuTrigger asChild>

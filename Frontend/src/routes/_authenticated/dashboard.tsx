@@ -4,6 +4,9 @@ import { Activity, Database, MapPin, ShieldAlert, Timer } from "lucide-react";
 
 import { AppLayout } from "@/components/app-layout";
 import { SurveillanceLineChart } from "@/components/charts";
+
+/** Extra fields /api/diseases/{slug}/series attaches to each point. */
+type SeriesPointMeta = { series_title?: string; source_name?: string };
 import {
   BackendStateCard,
   DashboardSkeleton,
@@ -12,6 +15,7 @@ import {
   UnavailableSection,
 } from "@/components/data-states";
 import { FreshnessBadge } from "@/components/freshness-badge";
+import { freshnessTone, latestPeriodLabel } from "@/lib/source-status";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -59,7 +63,12 @@ function DashboardPage() {
   const diseaseSlug = selectedDisease || diseases.data?.[0]?.slug || "";
   const series = useBackendQuery(
     ["disease-series", diseaseSlug],
-    (signal) => api.getDiseaseSeries(diseaseSlug, signal) as Promise<TimeSeriesPoint[]>,
+    // Pakistan first (VirusWatch's focus); another country's public series only when Pakistan
+    // has none stored for this disease. The backend picks the series; nothing is filled in.
+    async (signal) => {
+      const pakistan = await api.getDiseaseSeries(diseaseSlug, signal, { country: "PK" });
+      return (pakistan.length ? pakistan : await api.getDiseaseSeries(diseaseSlug, signal)) as TimeSeriesPoint[];
+    },
     status && diseaseSlug ? status : "unconfigured",
   );
 
@@ -148,7 +157,20 @@ function DashboardPage() {
               ) : !series.data || series.data.length === 0 ? (
                 <EmptyState title="No observations available" description="This disease has no recorded observations for the available periods." />
               ) : (
-                <SurveillanceLineChart data={series.data} seriesLabel={diseases.data?.find((d) => d.slug === diseaseSlug)?.name ?? "Observations"} />
+                <>
+                  <SurveillanceLineChart
+                    data={series.data}
+                    seriesLabel={(series.data[0] as SeriesPointMeta).series_title ?? "Observations"}
+                  />
+                  <p className="mt-2 text-xs text-muted-foreground">
+                    {(series.data[0] as SeriesPointMeta).series_title} · unit:{" "}
+                    {series.data[0]?.unit ?? "—"} · source: {(series.data[0] as SeriesPointMeta).source_name ?? "—"}
+                    {" · "}
+                    {series.data.filter((p) => p.value === null).length} of {series.data.length} periods
+                    without a value (gaps, not zero). Pakistan's total, rate-based series is shown
+                    where public data exists; see the disease page for every series.
+                  </p>
+                </>
               )}
             </CardContent>
           </Card>
@@ -172,22 +194,42 @@ function DashboardPage() {
                       cadence={freshness.data?.reporting_cadence}
                       lastRetrieval={freshness.data?.last_successful_retrieval}
                       freshness={freshness.data?.freshness_status}
+                      latestPeriodEnd={freshness.data?.latest_reporting_period_end}
                     />
                   </div>
                   <DataStatusRow
-                    label="Last successful retrieval"
+                    label="Latest reporting period"
+                    value={freshness.data?.current_reporting_period ?? "No data yet"}
+                  />
+                  <DataStatusRow
+                    label="Last successful fetch"
                     value={formatDateTime(freshness.data?.last_successful_retrieval)}
                   />
-                  <DataStatusRow
-                    label="Source publication date"
-                    value={formatDateTime(freshness.data?.last_source_publication_date)}
-                  />
-                  <DataStatusRow
-                    label="Reporting period"
-                    value={freshness.data?.current_reporting_period ?? "—"}
-                  />
+                  {freshness.data?.last_source_publication_date ? (
+                    <DataStatusRow
+                      label="Publisher file date"
+                      value={formatDateTime(freshness.data.last_source_publication_date)}
+                    />
+                  ) : null}
+                  {freshness.data?.sources?.length ? (
+                    <div className="space-y-1.5">
+                      <p className="text-sm text-muted-foreground">Latest period by source</p>
+                      <ul className="space-y-1 text-sm">
+                        {freshness.data.sources.map((s) => (
+                          <li key={s.slug} className="flex flex-wrap justify-between gap-x-3">
+                            <span className="text-foreground/90">{s.name}</span>
+                            <span className="tnum text-muted-foreground">
+                              {latestPeriodLabel(s.latest_reporting_period_end, s.reporting_frequency)}
+                              {" · "}
+                              {freshnessTone(s.freshness).label}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : null}
                   <div className="space-y-1.5">
-                    <p className="text-sm text-muted-foreground">Missing or delayed sources</p>
+                    <p className="text-sm text-muted-foreground">Sources needing attention</p>
                     {freshness.data?.missing_or_delayed_sources?.length ? (
                       <div className="flex flex-wrap gap-1.5">
                         {freshness.data.missing_or_delayed_sources.map((s) => (
@@ -197,12 +239,24 @@ function DashboardPage() {
                         ))}
                       </div>
                     ) : (
-                      <p className="text-sm text-foreground/80">None reported</p>
+                      <p className="text-sm text-foreground/80">None: no active source is delayed</p>
                     )}
                   </div>
+                  {freshness.data?.paused_sources?.length ? (
+                    <div className="space-y-1.5">
+                      <p className="text-sm text-muted-foreground">Paused (not being fetched)</p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {freshness.data.paused_sources.map((s) => (
+                          <Badge key={s} variant="outline">
+                            {s}
+                          </Badge>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
                   <p className="text-xs text-muted-foreground">
-                    Surveillance data follows official reporting cadences and is never presented
-                    as real-time.
+                    Surveillance data follows each publisher's reporting cadence (weekly) and is
+                    never presented as real-time. Dates above are reporting periods, not today's date.
                   </p>
                 </>
               )}

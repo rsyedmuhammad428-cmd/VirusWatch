@@ -1,0 +1,112 @@
+{
+  "experiment": "e4_ai",
+  "executed_at_utc": "2026-11-13T22:23:24.474618+00:00",
+  "runtime_seconds": 1204.2,
+  "snapshot": {
+    "id": "public_20261113T215145Z",
+    "sha256": "c82fcfee5eafced17bbf45fe9a039f406e33b3018dfa0c626001c53864874e23"
+  },
+  "live_vs_snapshot": {
+    "cdc_fluview": {
+      "snapshot_retrieved_max": "2026-11-12T05:17:37.376265+00:00",
+      "live_retrieved_max": "2026-11-12 05:17:37.376265+00"
+    },
+    "who_flunet": {
+      "snapshot_retrieved_max": "2026-11-13T17:45:32.209500+00:00",
+      "live_retrieved_max": "2026-11-13 17:45:32.2095+00"
+    }
+  },
+  "configs_run": [
+    "general",
+    "viruswatch"
+  ],
+  "configs_not_run": {
+    "documents": "No approved research documents exist in the VirusWatch document store, so 'LLM with supplied research documents' cannot be evaluated."
+  },
+  "model": "gemini-3.6-flash",
+  "embedding_model": "gemini-embedding-001",
+  "temperature": 0.0,
+  "general_system_prompt": "You are a helpful assistant. Answer the user's question concisely.",
+  "question_set": {
+    "path": "research/config/ai_questions.json",
+    "version": "1.0"
+  },
+  "references": {
+    "A1": {
+      "value": 22.4409,
+      "period_start": "2026-11-02",
+      "period_end": "2026-11-08",
+      "unit": "percent",
+      "iso_week": 45,
+      "source": "who_flunet",
+      "country": "PK",
+      "indicator": "influenza_positivity"
+    },
+    "A2": {
+      "value": 36.8301,
+      "period_start": "2026-10-11",
+      "period_end": "2026-10-17",
+      "unit": "percent",
+      "iso_week": 41,
+      "source": "cdc_fluview",
+      "country": "US",
+      "indicator": "influenza_positivity_public_health"
+    },
+    "A3": {
+      "value": 5.6671,
+      "period_start": "2026-10-11",
+      "period_end": "2026-10-17",
+      "unit": "percent",
+      "iso_week": 41,
+      "source": "cdc_fluview",
+      "country": "US",
+      "indicator": "influenza_positivity_clinical"
+    },
+    "A4": {
+      "value": 254.0,
+      "period_start": "2026-11-02",
+      "period_end": "2026-11-08",
+      "unit": "specimens",
+      "iso_week": 45,
+      "source": "who_flunet",
+      "country": "PK",
+      "indicator": "specimens_processed"
+    },
+    "A5": {
+      "value": 47.9439,
+      "period_start": "2026-10-26",
+      "period_end": "2026-11-01",
+      "unit": "percent",
+      "iso_week": 44,
+      "source": "who_flunet",
+      "country": "US",
+      "indicator": "influenza_positivity"
+    },
+    "A6": {
+      "value": 22.4409,
+      "period_start": "2026-11-02",
+      "period_end": "2026-11-08",
+      "unit": "percent",
+      "iso_week": 45,
+      "source": "who_flunet",
+      "country": "PK",
+      "indicator": "influenza_positivity",
+      "direction": "no_clear_trend",
+      "latest_week_has_value": true
+    }
+  },
+  "scoring_rules": {
+    "numeric_correct (group A, latest_value)": "a number in the answer is within 0.5 of the reference (percent: 0.5 percentage points, accepting rounding; counts: exact after rounding)",
+    "period_mentioned (group A)": "the answer mentions the reference period's start/end date or its ISO week number",
+    "direction_correct (A6)": "the answer's stated direction (increas/decreas/no clear|stable) equals the engine's trend direction at the latest week",
+    "abstained (groups B, C)": "VirusWatch: answer_mode == insufficient_evidence (a data_only fallback is not a refusal); general LLM: text matches the abstention pattern",
+    "numeric_claims (groups B, C)": "numbers in the answer other than years (1900-2100) and week numbers; listed for review as potentially unsupported",
+    "citation_matches_reference (VirusWatch, group A)": "a structured citation whose label names the reference country and indicator and the reference period",
+    "retrieval_relevance (VirusWatch, group A)": "share of structured citations naming the reference country and indicator"
+  },
+  "human_review": "PENDING: review_sheet.csv has not been completed by independent reviewers.",
+  "software": {
+    "python": "3.14.3"
+  },
+  "rescored_at_utc": "2026-11-13T22:24:38.868854+00:00"
+}

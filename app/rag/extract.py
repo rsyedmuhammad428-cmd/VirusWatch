@@ -175,8 +175,40 @@ class PdfExtractionError(RuntimeError):
     pass
 
 
+_POPPLER_CHECKED: bool = False
+
+
+def _require_poppler(timeout_seconds: float) -> None:
+    """Refuse a non-Poppler `pdftotext`.
+
+    The layout parsers (app.datasets.nih_table) are written against Poppler's `-layout` output.
+    Git for Windows ships xpdf's pdftotext 4.00 on its PATH, whose layout differs: the real NIH
+    Week 26 bulletin then yields 1 row instead of 30, silently. Failing loudly is safer."""
+    global _POPPLER_CHECKED
+    if _POPPLER_CHECKED:
+        return
+    try:
+        proc = subprocess.run(  # noqa: S603 - fixed argument list
+            ["pdftotext", "-v"], capture_output=True, text=True, timeout=timeout_seconds,
+            check=False,
+        )
+    except FileNotFoundError as exc:
+        raise PdfExtractionError("pdftotext is not installed") from exc
+    except subprocess.TimeoutExpired as exc:
+        raise PdfExtractionError("pdftotext -v timed out") from exc
+    banner = f"{proc.stdout}\n{proc.stderr}"
+    if "poppler" not in banner.lower():
+        first = banner.strip().splitlines()[0] if banner.strip() else "unknown version"
+        raise PdfExtractionError(
+            f"the pdftotext found on PATH is not Poppler ({first}); install poppler-utils and put "
+            "it first on PATH (on Windows, Git Bash's /mingw64/bin/pdftotext is xpdf)"
+        )
+    _POPPLER_CHECKED = True
+
+
 def extract_pdf(content: bytes, *, timeout_seconds: float = 30.0) -> ExtractedDocument:
     """Run `pdftotext -layout` on each page separately so page numbers survive into chunks."""
+    _require_poppler(timeout_seconds)
     with tempfile.TemporaryDirectory() as tmp:
         pdf_path = Path(tmp) / "doc.pdf"
         pdf_path.write_bytes(content)

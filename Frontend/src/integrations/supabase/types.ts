@@ -15,25 +15,35 @@ export type Database = {
   public: {
     Tables: {
       profiles: {
+        // Matches the live public.profiles table (migration 20261029000004).
         Row: {
           created_at: string
-          display_name: string | null
-          email: string | null
           id: string
+          preferred_country: string | null
+          preferred_language: string
+          preferred_name: string | null
+          preferred_region: string | null
+          timezone: string
           updated_at: string
         }
         Insert: {
           created_at?: string
-          display_name?: string | null
-          email?: string | null
           id: string
+          preferred_country?: string | null
+          preferred_language?: string
+          preferred_name?: string | null
+          preferred_region?: string | null
+          timezone?: string
           updated_at?: string
         }
         Update: {
           created_at?: string
-          display_name?: string | null
-          email?: string | null
           id?: string
+          preferred_country?: string | null
+          preferred_language?: string
+          preferred_name?: string | null
+          preferred_region?: string | null
+          timezone?: string
           updated_at?: string
         }
         Relationships: []

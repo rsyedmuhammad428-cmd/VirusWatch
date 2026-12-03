@@ -27,6 +27,7 @@ class SeriesRef(BaseModel):
     geography_id: str
     country_code: str
     country_name: str
+    region_name: str | None = None
     geographic_resolution: str
     resolution_note: str
     disease: str
@@ -237,6 +238,44 @@ class SourceStatusOut(BaseModel):
     latest_reporting_period_end: date | None
     latest_published_at: datetime | None
     latest_retrieved_at: datetime | None
+    # --- scheduling & freshness (migration 0012) ---
+    publisher: str | None = None
+    source_url: str | None = None
+    terms_verified: bool = False
+    reporting_frequency: str | None = Field(
+        None, description="How often the PUBLISHER releases data: daily/weekly/monthly/irregular/static"
+    )
+    acquisition: str = Field(
+        "not_connected",
+        description="automatic (fetched on a schedule), manual_upload (files placed by a person), "
+        "not_connected (no connector yet) or static (dataset does not update)",
+    )
+    auto_fetch: bool = Field(False, description="True when the scheduler checks this source")
+    fetch_interval_minutes: int | None = None
+    last_attempt_at: datetime | None = Field(None, description="Last fetch attempt (any outcome)")
+    next_fetch_at: datetime | None = Field(None, description="Next scheduled check, if any")
+    next_fetch_overdue: bool = Field(
+        False, description="A scheduled check is well past due: the scheduler may not be running"
+    )
+    consecutive_failures: int = 0
+    latest_source_published_at: datetime | None = Field(
+        None, description="Publisher's Last-Modified time of the newest downloaded file, if sent"
+    )
+    observation_count: int | None = None
+    licence_review_status: str = Field(
+        "not_reviewed",
+        description="not_reviewed, no_terms_found, restricted, permission_required or permitted",
+    )
+    license_name: str | None = None
+    license_url: str | None = None
+    access_level: str = Field(
+        "public", description="public, or restricted (observations visible to administrators only)"
+    )
+    freshness: str = Field(
+        "unknown",
+        description="Judged on the newest REPORTING PERIOD vs the publisher's cadence: fresh, "
+        "delayed, stale, no_data, static or unknown. Never based on our download time.",
+    )
 
 
 class SourceStatusResponse(BaseModel):

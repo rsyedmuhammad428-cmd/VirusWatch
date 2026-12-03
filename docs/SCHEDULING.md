@@ -1,5 +1,10 @@
 # Scheduling and Background Jobs (Prompt.txt §14)
 
+> **Update 2026-11-13:** source ingestion scheduling (jobs 1-2 below) is now implemented in
+> `app/ingestion/scheduler.py` -- see README "Automatic source updates". It runs inside the API
+> (`INGESTION_SCHEDULER_ENABLED=true`), as `python -m app.cli scheduler`, or one pass at a time via
+> `python -m app.cli ingest-due` from cron. The rest of this document is unchanged.
+
 Status: **documented plan, not applied.** No Supabase project is connected from this sandbox, so
 nothing below has been run against a real `pg_cron`/`pg_net` instance. Every job it references
 (`python -m app.cli <command>`) is itself built and tested (see `docs/PHASE6_REPORT.md` and
@@ -24,8 +29,8 @@ limit (a small VM, a container on a schedule, or a CI cron job — anything that
 
 | # | Job (Prompt.txt §14) | Maps to | Where it runs | Idempotency |
 |---|---|---|---|---|
-| 1 | Check source health / availability | **Gap.** No command exists yet that pings each configured source URL and records up/down. | — | — |
-| 2 | Daily FluNet (or configured source) ingestion | `python -m app.cli ingest flunet` | External worker (network + `pdftotext`/CSV parsing) | Yes — ingestion upserts by natural key, re-running a day twice changes nothing |
+| 1 | Check source health / availability | **Implemented via ingestion.** Every scheduled check records its outcome in `ingestion_runs` (success / unchanged / failed), `data_sources.consecutive_failures` counts failures in a row, and `/api/sources` exposes last check, next check, overdue flag and failure count. No separate ping job. | Scheduler (any of the three modes) | Yes |
+| 2 | FluNet / NIH bulletin ingestion (every 12 h, per `data_sources.fetch_interval_minutes`) | `python -m app.cli ingest-due` (or `scheduler`, or the in-API loop) | External worker (network + `pdftotext`/CSV parsing) | Yes — ingestion upserts by natural key, re-running a day twice changes nothing |
 | 3 | Daily/weekly document ingestion for RAG | `python -m app.cli ingest-documents` | External worker (network, `pdftotext`) | Yes — checksum-based skip-if-unchanged (`app/rag/pipeline.py`) |
 | 4 | Run analysis after each ingestion | `python -m app.cli analyze` | External worker or Edge Function (pure SQL + Python stats, no network) | Yes — `analysis_results` upsert, documented in `docs/methodology_analysis.md` |
 | 5 | Dispatch digests (daily 9AM / weekly Monday 9AM / monthly 1st 9AM, Asia/Karachi) | `python -m app.cli notify --kind digest` | Edge Function (short: reads `user_notification_preferences`, enqueues/sends) | Yes — `UNIQUE (user_id, deduplication_key)` in `notification_history`, key embeds the calendar period (`digest:<user>:weekly:2026-W45`) |
@@ -80,9 +85,8 @@ the test suite without change.
 
 ## Explicit gaps (not implemented)
 
-- **Job 1 (source health-checks):** no command pings `https://www.tycho.pitt.edu`,
-  `https://www.who.int`, etc. and records reachability. Would be a new, small CLI subcommand
-  (`python -m app.cli check-sources`) writing to a new or existing table; not built this phase.
+- **Job 1 (source health-checks):** covered by the scheduled ingestion itself (see table); a
+  separate reachability ping was not added because each check already is a real request.
 - **Job 7 (freshness alerting):** `source_freshness` (a view, already migrated) can answer "how
   stale is each source right now," but nothing turns that into a notification on a schedule. This
   would reuse the same `notification_history`/dedup pattern as alerts, keyed by source rather than

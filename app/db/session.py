@@ -23,10 +23,6 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, create_async_engine
 
 DbRole = Literal["service", "anon", "authenticated"]
-_SET_ROLE_SQL = {
-    "anon": "set local role anon",
-    "authenticated": "set local role authenticated",
-}
 _LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", ""}
 
 
@@ -35,16 +31,24 @@ def build_engine(database_url: str, *, pool_size: int = 5) -> AsyncEngine:
     if url.drivername in {"postgres", "postgresql"}:
         url = url.set(drivername="postgresql+asyncpg")
 
+    query = dict(url.query)
     connect_args: dict[str, Any] = {
-        # Supabase's pooler runs pgbouncer in transaction mode: no server-side prepared statements.
-        "statement_cache_size": 0,
-        "prepared_statement_cache_size": 0,
-        "prepared_statement_name_func": lambda: f"__asyncpg_{uuid4()}__",
         "command_timeout": 30,
         # No startup parameters (statement_timeout etc.): some poolers reject them. The timeout
-        # is applied per transaction with SET LOCAL in Database.session().
+        # is applied per transaction with set_config(..., true) in Database.session().
     }
-    query = dict(url.query)
+    if _transaction_pooler(url.port, query):
+        # A transaction-mode pooler (Supabase/Supavisor port 6543, pgbouncer) hands each
+        # transaction a different server connection: no cached server-side prepared statements.
+        connect_args |= {
+            "statement_cache_size": 0,
+            "prepared_statement_cache_size": 0,
+            "prepared_statement_name_func": lambda: f"__asyncpg_{uuid4()}__",
+        }
+    # Otherwise (direct connection, or the session-mode pooler on 5432) prepared statements are
+    # cached per connection: a repeated statement costs one network round trip instead of three,
+    # which matters when the database is far away (measured 2026-11-14: ~0.3 s per round trip).
+    query.pop("pgbouncer", None)
     sslmode = query.pop("sslmode", None)
     if sslmode and sslmode != "disable":
         connect_args["ssl"] = sslmode
@@ -64,6 +68,22 @@ def build_engine(database_url: str, *, pool_size: int = 5) -> AsyncEngine:
         pool_recycle=1800,
         connect_args=connect_args,
     )
+
+
+def _transaction_pooler(port: int | None, query: dict[str, Any]) -> bool:
+    return port == 6543 or str(query.get("pgbouncer", "")).lower() in {"1", "true", "yes"}
+
+
+# One round trip for all per-transaction settings. set_config(name, value, is_local=true) is
+# exactly SET LOCAL; 'role' is how PostgREST switches to anon/authenticated. The role value comes
+# from _ROLES (a fixed allow-list), never from input, and is bound as a parameter anyway.
+_SETUP_SQL = (
+    "select set_config('statement_timeout', '30s', true), "
+    "set_config('request.jwt.claims', :claims, true), "
+    "set_config('role', :role, true)"
+)
+_SETUP_SERVICE_SQL = "select set_config('statement_timeout', '30s', true)"
+_ROLES = frozenset({"anon", "authenticated"})
 
 
 class Database:
@@ -89,18 +109,21 @@ class Database:
         if rollback and read_only:
             raise ValueError("rollback=True is meaningless for a read-only session")
         async with self.engine.connect() as conn:
+            if read_only or role == "anon":
+                # BEGIN READ ONLY in the same statement as BEGIN (no extra round trip). SQLAlchemy
+                # resets this connection characteristic when the connection returns to the pool.
+                await conn.execution_options(postgresql_readonly=True)
             transaction = await conn.begin()
             try:
-                if read_only or role == "anon":
-                    # Must be the first statement of the transaction.
-                    await conn.execute(text("set transaction read only"))
-                await conn.execute(text("set local statement_timeout = '30s'"))
-                if role != "service":
+                if role == "service":
+                    await conn.execute(text(_SETUP_SERVICE_SQL))
+                else:
+                    if role not in _ROLES:
+                        raise ValueError(f"unknown database role {role!r}")
                     await conn.execute(
-                        text("select set_config('request.jwt.claims', :claims, true)"),
-                        {"claims": json.dumps(claims or {"role": role})},
+                        text(_SETUP_SQL),
+                        {"claims": json.dumps(claims or {"role": role}), "role": role},
                     )
-                    await conn.execute(text(_SET_ROLE_SQL[role]))
                 yield conn
             except BaseException:
                 await transaction.rollback()

@@ -16,6 +16,7 @@ needs a configured Gemini API key -- without one, every request gets the same sa
 | Endpoint | Auth | Purpose |
 |---|---|---|
 | `POST /ai/ask` | public | Evidence-grounded surveillance Q&A |
+| `POST /ai/chart` | public | AI Chart Intelligence: question -> stored series -> chart, explanation, citations (role anon; restricted sources never used) |
 
 ## Request
 
@@ -58,15 +59,68 @@ an explicit disease), `tests/ai/test_citation.py` (`[T#]` marker validation) and
 `tests/ai/test_prompts.py` (the signal block and the new system-prompt rules), all against
 fakes -- no live Gemini call has been made from this sandbox.
 
+## Request
+
+`POST /ai/ask` body: `question` (required) and, all optional and additive:
+`country_code` (ISO alpha-2, upper-cased), `disease` (slug), `history` (up to 8 earlier turns,
+each `{"role": "user"|"assistant", "content": <=2000 chars}`). A body of just `{"question": ...}`
+still works exactly as before. Only earlier **user** turns are used to resolve a follow-up
+("what about malaria?"); earlier assistant text is never treated as evidence or scope.
+
 ## Response shape
 
-`AskResponse`: `answer`, `citations` (each with `marker`, `kind` -- `"structured"`, `"document"`
-or `"signal"` -- `label`, `source_url`, `retrieved_at`), `reporting_periods`,
+Unchanged fields: `answer`, `citations` (each with `marker`, `kind` -- `"structured"`,
+`"document"` or `"signal"` -- `label`, `source_url`, `retrieved_at`), `reporting_periods`,
 `last_update_timestamps`, `limitations`, `intent`, `insufficient_evidence`, `workflow_version`,
 `model_identifier`.
+
+Additive fields (safe defaults when absent):
+
+| field | meaning |
+|---|---|
+| `turn_kind` | greeting / thanks / farewell / capabilities / followup / question |
+| `answer_mode` | `verified_generation`, `data_only`, `conversational`, `insufficient_evidence`, `general_background` |
+| `answer_label` | text to show above `answer`, e.g. "AI interpretation (checked against the sources listed)"; empty for non-AI text |
+| `facts[]` | `kind` observed or statistical, `marker`, `text`, `caveats[]` -- rendered by code from stored evidence, never by the model |
+| `follow_ups[]` | `label`, `question`, `country_code`, `disease` -- evidence-aware suggestions |
+| `data_notes[]` | how scope was resolved (e.g. inherited from an earlier question), multi-country notes |
+| `scope` | resolved `country_code`/`disease` and whether each came from the request, question or history |
+| `trace` | reproducibility record: workflow/prompt version, evidence and question SHA-256, model, temperature, attempts, evidence counts (hashes only; question text is never returned) |
+| citation extras | `publisher`, `licence`, `terms_verified`, `reporting_period`, `data_status`, `quality_flags`, `data_age_days`, `is_stale`, `excerpt`, `api_path`, `cited_in_answer` |
+
+### Answer modes
+
+* `verified_generation` -- model text in which every `[S#]/[D#]/[T#]` marker exists, every number
+  appears in the evidence (or the question), and every sentence with a number carries a marker.
+* `data_only` -- the model was unavailable, or its draft failed verification twice and was
+  discarded; the response carries the code-rendered `facts` and sources only.
+* `conversational` -- greetings etc.; no retrieval, no surveillance claim.
+* `general_background` -- VirusWatch holds nothing matching, so the model answers the question from general knowledge. Fenced: labelled as not VirusWatch data, rejected in code if it contains any digit or URL, no claims about current situations, citations are fixed official WHO links (`kind: "reference"`), never model-supplied.
+* `insufficient_evidence` -- nothing retrieved; the answer says so and does not equate it with
+  zero cases.
 
 ## Samples
 
 `docs/samples/ask.json` -- hand-built but schema-accurate (see the file's own `_note`): a
 request/response pair showing the `[T#]`/`[D#]` signal-grounded answer shape, plus the
 insufficient-evidence fallback shape.
+
+
+## AI Chart Intelligence (`POST /api/v1/ai/chart`)
+
+Body: `{"question": "..."}`. The question is interpreted deterministically (disease, countries,
+indicator, pathogen, stream, source, period, chart type) with fixed vocabularies; the chart is
+built only from series that exist (`app/ai/chart.py`, `app/surveillance/explorer.py`):
+
+- one line = one stored series (source x geography x disease x pathogen x indicator x stream x
+  unit); nothing is merged;
+- several countries are drawn together only for rate indicators (`unit = percent`) of the same
+  source, indicator, pathogen and stream; counts across countries are refused with a note;
+- the explanation is computed from the plotted values (latest, previous, change, range, missing
+  periods) -- no model writes numbers;
+- `citations[]` name the source, series, observation count, reporting periods and retrieval
+  dates (`evidence_type: "database observations"`); `limitations[]` state missing periods,
+  derived values, stream restrictions, geographic level and suspected-case definitions;
+- runs as role `anon`: restricted sources (e.g. NIH bulletins pending permission) are never
+  used, even for administrators; their names are returned in `excluded_sources`;
+- no matching data: `status: "no_data"` with `available_series` instead of a guessed chart.

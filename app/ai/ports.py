@@ -17,6 +17,9 @@ class GenerationRequest:
     user_prompt: str
     max_output_tokens: int
     timeout_seconds: float
+    # 0.0 = as deterministic as the provider allows: an evaluation or a reviewer re-running the
+    # same evidence should see (near-)identical text, not a fresh random draw.
+    temperature: float = 0.0
 
 
 @dataclass(frozen=True)

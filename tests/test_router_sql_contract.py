@@ -15,7 +15,12 @@ import pytest
 
 from app.surveillance import queries
 
-ROUTERS = [Path("app/api/v1/surveillance.py"), Path("app/api/v1/sources.py")]
+ROUTERS = [
+    Path("app/api/v1/surveillance.py"),
+    Path("app/api/v1/sources.py"),
+    Path("app/api/frontend_api.py"),
+    Path("app/api/v1/ai.py"),
+]
 _PARAM = re.compile(r"(?<![:\w]):([A-Za-z_]\w*)")
 
 

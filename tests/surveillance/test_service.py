@@ -93,6 +93,13 @@ class TestResolutionNotes:
         ref = svc.series_ref(obs_row())
         assert ref.geographic_resolution == "country" and "National-level" in ref.resolution_note
 
+    def test_subnational_series_preserves_region_name(self):
+        ref = svc.series_ref(
+            obs_row(geographic_resolution="admin1", region_name="Sindh")
+        )
+        assert ref.region_name == "Sindh"
+        assert "'Sindh'" in ref.resolution_note
+
     def test_geographies_response(self):
         rows = [
             {

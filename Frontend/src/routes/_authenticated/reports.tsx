@@ -38,6 +38,11 @@ function ReportsPage() {
   const reports = useBackendQuery(["reports"], (signal) => api.getReports(signal), status);
 
   async function download(url: string, filename: string) {
+    // Only web links: never navigate to javascript:, data: or other schemes from stored text.
+    if (!/^https?:\/\//i.test(url)) {
+      toast.error("This document has no downloadable web address.");
+      return;
+    }
     try {
       const response = await fetch(url);
       if (!response.ok) throw new Error(`Download failed (${response.status})`);

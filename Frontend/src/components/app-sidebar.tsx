@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
 import { ShieldCheck } from "lucide-react";
 
 import { VirusWatchMark } from "@/components/branding";
@@ -18,26 +17,7 @@ import {
   SidebarMenuItem,
 } from "@/components/ui/sidebar";
 import { navItems } from "@/components/nav-config";
-import { supabase } from "@/integrations/supabase/client";
-
-/** Reads the signed-in user's own roles (RLS scopes this read). */
-function useAdminRole(): boolean {
-  const { data } = useQuery({
-    queryKey: ["my-roles"],
-    staleTime: 5 * 60_000,
-    queryFn: async () => {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return [];
-      const { data: roles, error } = await supabase
-        .from("user_roles")
-        .select("role")
-        .eq("user_id", user.id);
-      if (error) return [];
-      return roles.map((r) => r.role as string);
-    },
-  });
-  return !!data?.includes("admin");
-}
+import { useAdminRole } from "@/lib/use-admin-role";
 
 export function AppSidebar() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });

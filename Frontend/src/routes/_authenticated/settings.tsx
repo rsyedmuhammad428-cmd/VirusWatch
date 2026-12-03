@@ -12,6 +12,8 @@ import { Badge } from "@/components/ui/badge";
 import { endpoints } from "@/lib/api/endpoints";
 import { useBackendStatus } from "@/lib/api/hooks";
 import { supabase } from "@/integrations/supabase/client";
+import { signupDisplayName } from "@/lib/profile-sync";
+import { useQueryClient } from "@tanstack/react-query";
 
 export const Route = createFileRoute("/_authenticated/settings")({
   head: () => ({
@@ -33,6 +35,8 @@ function SettingsPage() {
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
   const [profileBusy, setProfileBusy] = useState(false);
+  const [profileError, setProfileError] = useState<string | null>(null);
+  const queryClient = useQueryClient();
 
   useEffect(() => {
     setUrlDraft(baseUrl);
@@ -44,12 +48,18 @@ function SettingsPage() {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user || cancelled) return;
       setEmail(user.email ?? "");
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("profiles")
-        .select("display_name")
+        .select("preferred_name")
         .eq("id", user.id)
         .maybeSingle();
-      if (!cancelled) setDisplayName(data?.display_name ?? "");
+      if (cancelled) return;
+      if (error) {
+        setProfileError(`Your profile could not be loaded: ${error.message}`);
+        return;
+      }
+      // Fall back to the name given at sign-up until a profile name is saved.
+      setDisplayName(data?.preferred_name ?? signupDisplayName(user) ?? "");
     })();
     return () => {
       cancelled = true;
@@ -64,15 +74,24 @@ function SettingsPage() {
       setProfileBusy(false);
       return;
     }
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from("profiles")
-      .update({ display_name: displayName, updated_at: new Date().toISOString() })
-      .eq("id", user.id);
+      // updated_at is maintained by the profiles_set_updated_at trigger.
+      .update({ preferred_name: displayName.trim() || null })
+      .eq("id", user.id)
+      .select("preferred_name");
     setProfileBusy(false);
     if (error) {
       toast.error(error.message);
       return;
     }
+    // An update that matched no row (missing profile, or RLS) is not a success.
+    if (!data || data.length === 0) {
+      toast.error("Your profile was not found, so nothing was saved. Sign out and in again.");
+      return;
+    }
+    setProfileError(null);
+    void queryClient.invalidateQueries({ queryKey: ["me"] });
     toast.success("Profile updated");
   }
 
@@ -96,6 +115,7 @@ function SettingsPage() {
           </CardHeader>
           <CardContent>
             <form onSubmit={saveProfile} className="space-y-4">
+              {profileError ? <p className="text-sm text-destructive">{profileError}</p> : null}
               <div className="space-y-1.5">
                 <Label htmlFor="display-name">Display name</Label>
                 <Input
@@ -103,6 +123,7 @@ function SettingsPage() {
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
                   placeholder="Your name"
+                  maxLength={80}
                 />
               </div>
               <div className="space-y-1.5">

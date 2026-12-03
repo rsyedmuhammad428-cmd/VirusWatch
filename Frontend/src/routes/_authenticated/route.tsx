@@ -1,5 +1,7 @@
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
+import { GlobalFiltersProvider } from "@/lib/filters";
+import { syncProfileNameFromSignup } from "@/lib/profile-sync";
 
 /**
  * Managed auth gate for the whole protected subtree. Runs client-side only
@@ -12,6 +14,12 @@ export const Route = createFileRoute("/_authenticated")({
     if (!user) {
       throw redirect({ to: "/auth" });
     }
+    // Non-blocking: the sign-up display name reaches the profile on first sign-in.
+    void syncProfileNameFromSignup(user);
   },
-  component: () => <Outlet />,
+  component: () => (
+    <GlobalFiltersProvider>
+      <Outlet />
+    </GlobalFiltersProvider>
+  ),
 });

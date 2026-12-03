@@ -1,0 +1,17 @@
+method,delay_weeks,alert_episodes,episodes_alerted,episodes_missed,episodes_censored,stale_status_per100_mean,mean_alert_lag_weeks,mean_change_by_alert_pp,trend_direction_agreement_vs_no_delay
+vw,0,10,10,0,0,0.0,0.0,0.0,1.0
+vw,1,10,10,0,0,0.4695,1.0,-1.9326,0.8486
+vw,2,10,10,0,0,1.8779,2.0,2.567,0.7123
+vw,4,10,8,0,2,9.8592,4.0,10.9026,0.5153
+moving_avg,0,14,14,0,0,nan,0.0,0.0,1.0
+moving_avg,1,14,14,0,0,nan,1.0,-0.3486,0.8669
+moving_avg,2,14,14,0,0,nan,2.0,2.9064,0.7729
+moving_avg,4,14,13,0,1,nan,4.0,5.9102,0.6274
+historical,0,5,5,0,0,nan,0.0,0.0,1.0
+historical,1,5,5,0,0,nan,1.0,-3.0916,0.8669
+historical,2,5,5,0,0,nan,2.0,0.6587,0.7729
+historical,4,5,4,0,1,nan,4.0,3.8893,0.6274
+seasonal,0,10,10,0,0,nan,0.0,0.0,1.0
+seasonal,1,10,10,0,0,nan,1.0,4.1664,0.8669
+seasonal,2,10,10,0,0,nan,2.0,2.8258,0.7729
+seasonal,4,10,10,0,0,nan,4.0,8.93,0.6274

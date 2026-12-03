@@ -10,14 +10,20 @@ from __future__ import annotations
 import hashlib
 import json
 from abc import ABC, abstractmethod
+from typing import Literal
 
 from app.ingestion.http import HttpFetcher
 from app.ingestion.models import IngestRequest, ParseResult, Snapshot
+
+FetchMode = Literal["remote", "local_files"]
 
 
 class SourceConnector(ABC):
     #: matches data_sources.slug
     slug: str
+    #: "remote": fetch() downloads from the publisher, so the scheduler may run it unattended.
+    #: "local_files": fetch() reads files a person downloaded; never scheduled automatically.
+    fetch_mode: FetchMode = "remote"
     #: bump whenever parsing/normalisation rules change; it is part of the snapshot signature so
     #: a rule change re-ingests even when the downloaded bytes are identical.
     parser_version: str

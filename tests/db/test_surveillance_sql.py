@@ -23,6 +23,14 @@ from tests.ingestion.flunet_helpers import FIXTURE
 NOW = datetime(2026, 10, 30, 12, 0, tzinfo=UTC)
 NO_FILTERS = {"country": None, "disease": None, "indicator": None, "stream": None}
 RANGE = {"date_from": None, "date_to": None}
+OBSERVATION_FILTERS = {
+    "geography": None,
+    "source": None,
+    "data_status": None,
+    "q": None,
+    "sort": "period_start",
+    "order": "desc",
+}
 
 
 _TIMESTAMP = re.compile(r"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(\.\d+)?[+-]\d\d(:?\d\d)?$")
@@ -81,7 +89,18 @@ class TestGeographies:
 
 class TestObservations:
     def page(self, pg, **kw):
-        return anon(pg, q.OBSERVATIONS, {**NO_FILTERS, **RANGE, "limit": 100, "offset": 0, **kw})
+        return anon(
+            pg,
+            q.OBSERVATIONS,
+            {
+                **NO_FILTERS,
+                **RANGE,
+                **OBSERVATION_FILTERS,
+                "limit": 100,
+                "offset": 0,
+                **kw,
+            },
+        )
 
     def test_unfiltered_returns_everything_newest_first(self, loaded):
         rows = self.page(loaded)
@@ -91,7 +110,8 @@ class TestObservations:
 
     def test_each_row_carries_source_attribution_and_terms_status(self, loaded):
         r = self.page(loaded)[0]
-        assert (r["source_slug"], r["terms_verified"], r["license_name"]) == ("who_flunet", "f", "")
+        assert (r["source_slug"], r["terms_verified"]) == ("who_flunet", "f")
+        assert r["license_name"].startswith("WHO Terms and conditions")  # migration 0013
         assert (
             r["source_url"] == URL and r["retrieved_at"] and r["geographic_resolution"] == "country"
         )
@@ -107,6 +127,24 @@ class TestObservations:
     def test_date_range_is_inclusive_on_overlap(self, loaded):
         rows = self.page(loaded, date_from="2024-01-08", date_to="2024-01-14")
         assert {r["period_start"] for r in rows} == {"2024-01-08"}
+
+    def test_page_filters_search_and_allowlisted_sort(self, loaded):
+        rows = self.page(
+            loaded,
+            geography="Pakistan",
+            source="who_flunet",
+            data_status="reported",
+            q="influenza",
+            sort="period_start",
+            order="asc",
+        )
+        assert rows and all(r["region_name"] == "" for r in rows)
+        starts = [r["period_start"] for r in rows]
+        assert starts == sorted(starts)
+        assert self.page(loaded, geography="not-a-real-place") == []
+        # The fixture deliberately contains blank (missing) weeks; the filter returns only those.
+        missing = self.page(loaded, data_status="missing")
+        assert missing and all(r["data_status"] == "missing" and r["value"] == "" for r in missing)
 
     def test_pagination_pages_are_disjoint_and_total_is_stable(self, loaded):
         a = self.page(loaded, limit=10, offset=0)
@@ -228,7 +266,9 @@ class TestSources:
     def test_public_can_list_sources_with_terms_status(self, pg):
         rows = anon(pg, q.SOURCES)
         flunet = next(r for r in rows if r["slug"] == "who_flunet")
-        assert (flunet["enabled"], flunet["terms_verified"]) == ("f", "f")
+        # Enabled for scheduled fetching by migration 0012; terms are NOT marked verified (0013
+        # records WHO's dataset terms as 'restricted' instead).
+        assert (flunet["enabled"], flunet["terms_verified"]) == ("t", "f")
 
     def test_the_public_cannot_read_run_status_or_runs(self, loaded):
         with pytest.raises(PsqlError, match="permission denied"):
@@ -276,7 +316,19 @@ class TestRealRowsThroughTheShapers:
         trends = svc.build_trends(pts, ana, today=self.TODAY, now=NOW)
         assert trends.data and all(t.points for t in trends.data)
         svc.build_alerts(ana, today=self.TODAY, now=NOW)  # must not raise on real rows
-        obs = typed(anon(loaded, q.OBSERVATIONS, {**NO_FILTERS, **RANGE, "limit": 5, "offset": 0}))
+        obs = typed(
+            anon(
+                loaded,
+                q.OBSERVATIONS,
+                {
+                    **NO_FILTERS,
+                    **RANGE,
+                    **OBSERVATION_FILTERS,
+                    "limit": 5,
+                    "offset": 0,
+                },
+            )
+        )
         assert svc.build_observations(obs, limit=5, offset=0, now=NOW).page.total == 43
 
     def test_comparison_on_real_rows(self, loaded):

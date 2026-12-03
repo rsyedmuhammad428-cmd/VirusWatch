@@ -4,12 +4,19 @@ Wraps the pure, already-tested Table 1 extractor (app.datasets.nih_table) so its
 the database through the same runner used by every other connector (dedup by checksum, run
 tracking, rejection reporting).
 
-Why this reads a local PDF rather than calling a live API: NIH publishes these bulletins as PDFs
-linked from https://www.nih.org.pk/phb/weekly-bulletin, with no documented API, no stable
-predictable URL pattern verified here, and no bulk-download feature found. Per section 5 of the
-spec ("Do not assume a stable API exists... verify the actual source format before implementing a
-connector"), this connector ingests a human-downloaded PDF from local disk, exactly like
-app.ingestion.connectors.cdc_fluview does for CDC's FluView CSVs.
+How bulletins are acquired. NIH has no API, and the PDF file names follow no stable pattern (for
+example "Weekly Report-42-2026.pdf", "IDSRS Weekly Report-41-2026-NA.pdf"). What IS stable, as
+verified on 2026-11-13, is the official listing page https://www.nih.org.pk/phb/weekly-bulletin:
+every bulletin is an <a> whose title reads "Download IDSRS Week <NN> Bulletin (<YYYY>)". So:
+
+  * remote mode (default, schedulable): download the listing page, pick the newest
+    `max_bulletins` bulletins by (year, week) from those link titles, and download those PDFs.
+    Week/year come from NIH's own link text; nothing is inferred from file names. If the page
+    yields no such links the run fails loudly (layout change) rather than ingesting nothing.
+  * local mode (`data_dir=...`): read PDFs a person placed on disk, e.g. for an old backfill.
+
+Older bulletins already ingested are kept; re-downloading the newest few each run lets NIH's own
+corrections to a recent bulletin flow in as revisions, through the same checksum/upsert path.
 
 Geographic resolution, stated plainly: the bulletin reports Table 1 at province level (AJK,
 Balochistan, GB, ICT, KP, Punjab, Sindh), but this project's observation schema
@@ -28,14 +35,19 @@ presented as full geographic fidelity.
 from __future__ import annotations
 
 import hashlib
+import html
+import re
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
+from email.utils import parsedate_to_datetime
 from pathlib import Path
+from urllib.parse import quote, urljoin, urlsplit, urlunsplit
 
 from app.datasets.nih_table import BulletinTotal, parse_province_tables
 from app.ingestion.connectors.base import SourceConnector
-from app.ingestion.errors import FetchError, SchemaMismatchError
-from app.ingestion.http import HttpFetcher
+from app.ingestion.errors import FetchError, SchemaMismatchError, SnapshotValidationError
+from app.ingestion.http import HttpFetcher, RetryPolicy, fetch_with_retries
 from app.ingestion.models import (
     IngestRequest,
     ObservationRecord,
@@ -45,13 +57,59 @@ from app.ingestion.models import (
 )
 from app.rag.extract import PdfExtractionError, extract_pdf
 
-PARSER_VERSION = "nih-bulletin-1"
+PARSER_VERSION = "nih-bulletin-2"  # 2: rows after a wrapped label with values on their own line
 BULLETIN_PAGE = "https://www.nih.org.pk/phb/weekly-bulletin"
 COUNTRY_CODE = "PK"
 
 # Diseases this project prioritises (Prompt.txt / DATA PROMPT.txt); other diseases in the table
 # are still parsed and persisted (indicator_type "other"), just not singled out here.
 PRIORITY_DISEASES = {"dengue", "malaria", "measles", "ili_syndrome"}
+
+
+DEFAULT_MAX_BULLETINS = 4
+_MAX_LISTING_BYTES = 5 * 1024 * 1024
+
+_ANCHOR = re.compile(r"<a\b([^>]*)>", re.IGNORECASE)
+_ATTRIBUTE = re.compile(r"""([a-zA-Z][\w:-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')""")
+_BULLETIN_TITLE = re.compile(r"IDSRS\s+Week\s+(\d{1,2})\s+Bulletin\s*\((\d{4})\)", re.IGNORECASE)
+
+
+@dataclass(frozen=True)
+class BulletinLink:
+    year: int
+    week: int
+    url: str
+
+
+def find_bulletin_links(page_html: str, base_url: str) -> list[BulletinLink]:
+    """Bulletin PDF links on NIH's listing page, newest (year, week) first, one per week.
+
+    Week and year are read from the link title NIH writes ("Download IDSRS Week 42 Bulletin
+    (2026)"), never guessed from the irregular file names."""
+    found: dict[tuple[int, int], BulletinLink] = {}
+    for anchor in _ANCHOR.finditer(page_html):
+        attrs = {
+            name.lower(): html.unescape(dq or sq)
+            for name, dq, sq in _ATTRIBUTE.findall(anchor.group(1))
+        }
+        href, title = attrs.get("href", ""), attrs.get("title", "")
+        match = _BULLETIN_TITLE.search(title)
+        if not match or ".pdf" not in href.lower():
+            continue
+        week, year = int(match.group(1)), int(match.group(2))
+        if not 1 <= week <= 53:
+            continue
+        parts = urlsplit(urljoin(base_url, href))
+        if parts.scheme != "https" or not parts.netloc.endswith("nih.org.pk"):
+            continue  # only follow links to NIH's own site
+        # Drop the cache-busting query (?v=44) and percent-encode spaces in the path.
+        url = urlunsplit((parts.scheme, parts.netloc, quote(parts.path, safe="/%()"), "", ""))
+        found.setdefault((year, week), BulletinLink(year, week, url))
+    return [found[key] for key in sorted(found, reverse=True)]
+
+
+def _pack(name: str, data: bytes) -> bytes:
+    return len(data).to_bytes(8, "big") + name.encode() + b"\x00" + data
 
 
 def _utcnow() -> datetime:
@@ -68,6 +126,42 @@ def _pdftotext(pdf_bytes: bytes) -> str:
     except PdfExtractionError as exc:
         raise SchemaMismatchError(f"PDF text extraction failed: {exc}") from exc
     return "\n".join(page.text for page in doc.pages)
+
+
+def _drop_duplicate_bulletins(result: ParseResult) -> None:
+    """The same bulletin can be supplied twice (e.g. a single PDF and a merged compilation that
+    contains it). Identical rows are kept once; rows that disagree are both rejected, because
+    neither can be preferred without a person deciding."""
+    by_key: dict[tuple[object, ...], list[ObservationRecord]] = {}
+    for obs in result.observations:
+        by_key.setdefault(obs.natural_key, []).append(obs)
+    kept: list[ObservationRecord] = []
+    for key, group in by_key.items():
+        values = {(o.value_numeric, o.data_status, o.quality_flags) for o in group}
+        if len(values) == 1:
+            kept.append(group[0])
+            result.rows_duplicate_identical += len(group) - 1
+        else:
+            result.rejections.append(
+                RowRejection(
+                    0,
+                    "conflicting_duplicate",
+                    f"{group[0].source_record_id}: copies disagree "
+                    f"({sorted(str(o.value_numeric) for o in group)}); "
+                    f"sources: {sorted({o.source_url for o in group})}",
+                )
+            )
+    result.observations = kept
+
+
+def _last_modified(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    try:
+        stamp = parsedate_to_datetime(value)
+    except (TypeError, ValueError):
+        return None
+    return stamp if stamp.tzinfo else stamp.replace(tzinfo=UTC)
 
 
 def _week_dates(year: int, week: int) -> tuple[date, date]:
@@ -123,10 +217,22 @@ class NihBulletinConnector(SourceConnector):
     def __init__(
         self,
         *,
-        data_dir: Path | str = "data/nih_bulletins",
+        data_dir: Path | str | None = None,
+        listing_url: str = BULLETIN_PAGE,
+        max_bulletins: int = DEFAULT_MAX_BULLETINS,
+        retry_policy: RetryPolicy | None = None,
+        max_bytes: int = 50 * 1024 * 1024,
+        timeout_seconds: float = 120.0,
         clock: Callable[[], datetime] = _utcnow,
     ) -> None:
-        self._data_dir = Path(data_dir)
+        if max_bulletins < 1:
+            raise ValueError("max_bulletins must be >= 1")
+        self._data_dir = Path(data_dir) if data_dir is not None else None
+        self._listing_url = listing_url
+        self._max_bulletins = max_bulletins
+        self._retry = retry_policy or RetryPolicy()
+        self._max_bytes = max_bytes
+        self._timeout = timeout_seconds
         self._clock = clock
 
     @property
@@ -134,11 +240,75 @@ class NihBulletinConnector(SourceConnector):
         return BULLETIN_PAGE
 
     def query_parameters(self, request: IngestRequest) -> dict[str, object]:
-        return {"source": "nih_bulletin_local_pdfs", "data_dir": str(self._data_dir)}
+        if self._data_dir is not None:
+            return {"source": "nih_bulletin_local_pdfs", "data_dir": str(self._data_dir)}
+        return {
+            "source": "nih_bulletin_listing",
+            "listing": self._listing_url,
+            "max_bulletins": self._max_bulletins,
+            "backfill_since_year": request.since_year if request.triggered_by == "backfill" else None,
+        }
 
     async def fetch(self, request: IngestRequest, fetcher: HttpFetcher) -> Snapshot:
-        # `fetcher` is unused: see module docstring for why this reads local PDFs rather than
-        # calling a live endpoint.
+        if self._data_dir is None:
+            return await self._fetch_remote(request, fetcher)
+        return self._fetch_local()
+
+    def _select(self, links: list[BulletinLink], request: IngestRequest) -> list[BulletinLink]:
+        if request.triggered_by == "backfill":
+            # A backfill takes every listed bulletin (optionally from a year on), not just the
+            # newest few. Still one request at a time, so the load on NIH stays small.
+            return [x for x in links if request.since_year is None or x.year >= request.since_year]
+        return links[: self._max_bulletins]
+
+    async def _fetch_remote(self, request: IngestRequest, fetcher: HttpFetcher) -> Snapshot:
+        listing = await fetch_with_retries(
+            fetcher,
+            self._listing_url,
+            policy=self._retry,
+            max_bytes=_MAX_LISTING_BYTES,
+            timeout_seconds=self._timeout,
+        )
+        links = find_bulletin_links(listing.body.decode("utf-8", "replace"), listing.url)
+        if not links:
+            raise SnapshotValidationError(
+                "No 'IDSRS Week NN Bulletin (YYYY)' links found on the NIH weekly-bulletin page; "
+                "the page layout may have changed. Nothing was ingested."
+            )
+        selected = self._select(links, request)
+        if not selected:
+            raise SnapshotValidationError("No listed NIH bulletins fall in the requested years.")
+
+        parts: list[bytes] = []
+        published: list[datetime] = []
+        for link in selected:
+            result = await fetch_with_retries(
+                fetcher,
+                link.url,
+                policy=self._retry,
+                max_bytes=self._max_bytes,
+                timeout_seconds=self._timeout,
+            )
+            if not result.body.startswith(b"%PDF"):
+                raise SnapshotValidationError(
+                    f"NIH Week {link.week} ({link.year}) bulletin download is not a PDF."
+                )
+            parts.append(_pack(link.url, result.body))
+            if stamp := _last_modified(result.headers.get("last-modified")):
+                published.append(stamp)
+
+        content = b"".join(parts)
+        return Snapshot(
+            url=self._listing_url,
+            content=content,
+            checksum="sha256:" + hashlib.sha256(content).hexdigest(),
+            retrieved_at=self._clock(),
+            content_type="application/octet-stream",
+            source_published_at=max(published) if published else None,
+        )
+
+    def _fetch_local(self) -> Snapshot:
+        assert self._data_dir is not None
         if not self._data_dir.is_dir():
             raise FetchError(
                 f"{self._data_dir} does not exist. Download bulletin PDF(s) from "
@@ -152,11 +322,7 @@ class NihBulletinConnector(SourceConnector):
             )
         # Bundle every PDF's bytes, length-prefixed, into one deterministic blob so the snapshot
         # checksum changes exactly when the set of bulletins on disk changes.
-        parts = []
-        for path in pdfs:
-            data = path.read_bytes()
-            parts.append(len(data).to_bytes(8, "big") + path.name.encode() + b"\x00" + data)
-        content = b"".join(parts)
+        content = b"".join(_pack(path.name, path.read_bytes()) for path in pdfs)
         return Snapshot(
             url=self.source_url,
             content=content,
@@ -181,11 +347,13 @@ class NihBulletinConnector(SourceConnector):
             pdfs.append((name, data))
 
         result = ParseResult(columns=())
+        extraction_errors: list[str] = []
         for name, data in pdfs:
             try:
                 text = _pdftotext(data)
             except SchemaMismatchError as exc:
                 result.warnings.append(f"[{name}] text extraction failed: {exc}")
+                extraction_errors.append(str(exc))
                 continue
             parse = parse_province_tables(text)
             result.rows_read += len(parse.totals)
@@ -203,10 +371,22 @@ class NihBulletinConnector(SourceConnector):
                 result.observations.append(
                     _to_observation(
                         total,
-                        source_url=f"{BULLETIN_PAGE}#{name}",
+                        # Remote snapshots name each part by its real PDF URL; local ones by
+                        # file name, which is only meaningful relative to the listing page.
+                        source_url=(
+                            name if name.startswith("https://") else f"{BULLETIN_PAGE}#{name}"
+                        ),
                         by_province=by_province,
                     )
                 )
+        _drop_duplicate_bulletins(result)
+        if pdfs and len(extraction_errors) == len(pdfs):
+            # Report the real cause (e.g. "pdfinfo is not installed"), not a misleading
+            # "table not found" for PDFs that were never read.
+            raise SchemaMismatchError(
+                f"Could not extract text from any of the {len(pdfs)} bulletin PDF(s): "
+                f"{extraction_errors[0]}"
+            )
         if not result.observations and not result.rejections:
             raise SchemaMismatchError(
                 "No Table 1 (province-wise suspected cases) found in any supplied PDF. This "

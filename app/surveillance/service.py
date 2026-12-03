@@ -17,7 +17,7 @@ from __future__ import annotations
 import json
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from app.analysis.models import AnalysisConfig
@@ -128,8 +128,11 @@ def series_ref(row: Row) -> s.SeriesRef:
         geography_id=str(row["geography_id"]),
         country_code=row["country_code"],
         country_name=row["country_name"],
+        region_name=row.get("region_name") or None,
         geographic_resolution=row["geographic_resolution"],
-        resolution_note=resolution_note(row["geographic_resolution"]),
+        resolution_note=resolution_note(
+            row["geographic_resolution"], row.get("region_name") or None
+        ),
         disease=row["disease"],
         pathogen=row["pathogen"] or None,
         indicator=row["indicator"],
@@ -441,7 +444,41 @@ def build_sources(rows: Iterable[Row], now: datetime) -> s.SourcesResponse:
 
 
 def build_source_status(rows: Iterable[Row], now: datetime) -> s.SourceStatusResponse:
-    return s.SourceStatusResponse(data=[s.SourceStatusOut(**dict(r)) for r in rows], meta=meta(now))
+    return s.SourceStatusResponse(data=source_statuses(rows, now), meta=meta(now))
+
+
+#: A scheduled check this far past due means no scheduler has run (shown, not hidden).
+OVERDUE_AFTER = timedelta(minutes=30)
+
+
+def source_statuses(rows: Iterable[Row], now: datetime) -> list[s.SourceStatusOut]:
+    """Status rows enriched with acquisition mode, schedule and reporting-period freshness."""
+    from app.ingestion.connectors import fetch_mode
+    from app.ingestion.scheduling import acquisition, classify_freshness
+
+    out: list[s.SourceStatusOut] = []
+    for row in rows:
+        data = dict(row)
+        # Judge "overdue" by the database clock, the same clock that set next_fetch_at, so a
+        # skewed API host clock cannot make a healthy schedule look overdue (or hide one).
+        clock = data.pop("db_now", None) or now
+        frequency = data.get("reporting_frequency")
+        how = acquisition(fetch_mode=fetch_mode(data["slug"]), frequency=frequency)
+        auto = bool(how == "automatic" and data["enabled"] and data.get("fetch_interval_minutes"))
+        next_at = data.get("next_fetch_at") if auto else None
+        data.update(
+            acquisition=how,
+            auto_fetch=auto,
+            next_fetch_at=next_at,
+            next_fetch_overdue=bool(next_at is not None and clock - next_at > OVERDUE_AFTER),
+            consecutive_failures=data.get("consecutive_failures") or 0,
+            terms_verified=bool(data.get("terms_verified")),
+            freshness=classify_freshness(
+                frequency, data.get("latest_reporting_period_end"), now.date()
+            ),
+        )
+        out.append(s.SourceStatusOut(**data))
+    return out
 
 
 def build_runs(rows: Iterable[Row], now: datetime) -> s.RunsResponse:

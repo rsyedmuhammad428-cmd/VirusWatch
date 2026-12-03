@@ -64,6 +64,9 @@ def bundle_bytes(files: dict[str, bytes]) -> bytes:
 class CdcFluViewConnector(SourceConnector):
     slug = "cdc_fluview"
     parser_version = PARSER_VERSION
+    # Re-checked 2026-11-13: gis.cdc.gov/grasp/flu2/PostPhase02DataDownload now returns HTTP 404,
+    # so there is still no official endpoint to poll. Never scheduled; refreshed by a person.
+    fetch_mode = "local_files"
 
     def __init__(
         self,

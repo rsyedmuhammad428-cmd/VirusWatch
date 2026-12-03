@@ -119,7 +119,7 @@ def test_render_structured_block_numbers_observations_from_one():
 def test_render_structured_block_shows_missing_value_explicitly():
     bundle = EvidenceBundle(structured=(_obs(value=None, data_status="missing", unit=None),))
     block = render_structured_block(bundle)
-    assert "no data (missing)" in block
+    assert "NOT REPORTED (missing; not zero)" in block
 
 
 def test_render_structured_block_includes_quality_flags_when_present():

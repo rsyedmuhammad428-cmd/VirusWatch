@@ -1,0 +1,7 @@
+series,source,country,stream,first_period_start,last_period_end,weeks_stored,weeks_with_value,weeks_missing_in_source,missing_share,true_zero_values,gap_runs,longest_gap_weeks,mean_positivity,max_positivity,vw_alerts_per100,vw_abstain_per100,moving_avg_alerts_per100,moving_avg_abstain_per100,historical_alerts_per100,historical_abstain_per100,seasonal_alerts_per100,seasonal_abstain_per100
+PK_FLUNET_SENT,who_flunet,PK,sentinel,2024-12-30,2026-11-08,97,73,24,0.2474,0,11,5,8.0389,36.0923,8.4507,59.1549,5.6338,59.1549,1.4085,26.7606,9.8592,71.831
+US_FLUNET_SENT,who_flunet,US,sentinel,2024-12-30,2026-11-01,96,96,0,0.0,0,0,0,42.4445,85.2444,20.0,0.0,15.7143,0.0,0.0,0.0,17.1429,40.0
+US_FLUNET_NONSENT,who_flunet,US,nonsentinel,2024-12-30,2026-11-01,96,96,0,0.0,0,0,0,7.4892,31.7039,18.5714,0.0,31.4286,0.0,1.4286,0.0,18.5714,40.0
+US_FLUVIEW_CLIN,cdc_fluview,US,undefined,2023-10-01,2026-10-17,159,159,0,0.0,0,0,0,6.7818,31.7039,12.782,0.0,25.5639,0.0,8.2707,0.0,15.0376,21.0526
+US_FLUVIEW_PHL,cdc_fluview,US,undefined,2023-10-01,2026-10-17,159,159,0,0.0,0,0,0,36.5966,85.2444,19.5489,0.0,15.7895,0.0,11.2782,0.0,31.5789,21.0526
+PK_FLUNET_NONSENT,who_flunet,PK,nonsentinel,2026-02-02,2026-11-08,40,15,25,0.625,0,6,14,8.1228,20.3704,,,,,,,,

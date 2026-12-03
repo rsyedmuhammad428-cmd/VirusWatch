@@ -29,6 +29,7 @@ class FakeEmbeddingProvider:
     model_name_: str = "fake-embedding-model"
     dimensions: int = 4
     queries: list[str] = field(default_factory=list)
+    fail: bool = False  # simulate the embedding provider being down / over quota
 
     @property
     def model_name(self) -> str:
@@ -36,6 +37,10 @@ class FakeEmbeddingProvider:
 
     async def embed_query(self, text: str):
         self.queries.append(text)
+        if self.fail:
+            from app.ai.gemini import LLMError
+
+            raise LLMError("simulated embedding failure")
         return tuple(float(i) for i in range(self.dimensions))
 
 

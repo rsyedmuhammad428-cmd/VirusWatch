@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { AlertTriangle, Info } from "lucide-react";
 
 import { AppLayout } from "@/components/app-layout";
+import { CompletenessPanel, HeatmapPanel } from "@/components/trends-panels";
 import { SurveillanceLineChart } from "@/components/charts";
 import {
   BackendStateCard,
@@ -34,6 +35,7 @@ function AnomaliesPage() {
   const { status, baseUrl, recheck } = useBackendStatus();
   const ready = status === "ready";
   const anomalies = useBackendQuery(["anomalies"], (signal) => api.getAnomalies(signal), status);
+  const catalog = useBackendQuery(["series", {}], (signal) => api.listSeries({}, signal), status);
 
   return (
     <AppLayout>
@@ -62,6 +64,46 @@ function AnomaliesPage() {
               />
             ) : (
               anomalies.data.map((anomaly) => <AnomalyCard key={anomaly.id} anomaly={anomaly} />)
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Trends heatmap and like-for-like comparison</CardTitle>
+            <CardDescription>
+              Every disease or pathogen of one source, geography, indicator, stream and unit, week by
+              week. Incompatible indicators are never placed on the same grid.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {!ready ? (
+              <TableSkeleton rows={4} />
+            ) : catalog.isPending ? (
+              <TableSkeleton rows={4} />
+            ) : catalog.isError ? (
+              <ErrorState description={catalog.error.message} onRetry={() => catalog.refetch()} />
+            ) : (
+              <HeatmapPanel status={status} catalog={catalog.data} />
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Reporting completeness</CardTitle>
+            <CardDescription>
+              Weeks with a value, weeks stored as missing, and expected weeks not stored at all —
+              plus, where the source records it, which provinces reported each week.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {!ready || catalog.isPending ? (
+              <TableSkeleton rows={4} />
+            ) : catalog.isError ? (
+              <ErrorState description={catalog.error.message} onRetry={() => catalog.refetch()} />
+            ) : (
+              <CompletenessPanel status={status} catalog={catalog.data} />
             )}
           </CardContent>
         </Card>
@@ -134,10 +176,46 @@ function AnomalyCard({ anomaly }: { anomaly: Anomaly }) {
         </div>
       </dl>
 
+      {anomaly.detection_methods && anomaly.detection_methods.length > 1 ? (
+        <div className="mt-4 overflow-x-auto rounded-lg border border-border">
+          <table className="w-full text-xs">
+            <thead className="bg-muted/50 text-muted-foreground">
+              <tr>
+                <th className="px-2 py-1.5 text-left font-medium">Detection method</th>
+                <th className="px-2 py-1.5 text-left font-medium">Status</th>
+                <th className="px-2 py-1.5 text-left font-medium">Period</th>
+                <th className="px-2 py-1.5 text-right font-medium">Observed</th>
+                <th className="px-2 py-1.5 text-right font-medium">Baseline</th>
+                <th className="px-2 py-1.5 text-right font-medium">Score / threshold</th>
+              </tr>
+            </thead>
+            <tbody>
+              {anomaly.detection_methods.map((m) => (
+                <tr key={m.method} className="border-t border-border">
+                  <td className="px-2 py-1.5">{m.method}</td>
+                  <td className="px-2 py-1.5">{m.status}</td>
+                  <td className="tnum px-2 py-1.5">{formatPeriod(m.period_start, m.period_end)}</td>
+                  <td className="tnum px-2 py-1.5 text-right">{formatValueWithUnit(m.observed_value, anomaly.unit)}</td>
+                  <td className="tnum px-2 py-1.5 text-right">{formatValueWithUnit(m.baseline_value, anomaly.unit)}</td>
+                  <td className="tnum px-2 py-1.5 text-right">
+                    {m.score ?? "—"} / {m.threshold ?? "—"}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="px-2 py-1.5 text-[11px] text-muted-foreground">
+            The same series was flagged by {anomaly.detection_methods.length} methods; it is one finding, shown once.
+          </p>
+        </div>
+      ) : null}
+
       {anomaly.history && anomaly.history.length > 0 ? (
         <div className="mt-4 rounded-lg border border-border bg-card p-3">
           <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            Supporting history
+            Supporting history — last 26 weeks of the same series
+            {anomaly.unit ? ` · ${anomaly.unit}` : ""}
+            {anomaly.source_name ? ` · ${anomaly.source_name}` : ""}
           </p>
           <SurveillanceLineChart
             data={anomaly.history}

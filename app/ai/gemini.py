@@ -50,6 +50,20 @@ class GeminiLLMProvider:
     async def generate(self, request: GenerationRequest) -> GenerationResult:
         genai = _import_genai()
         client = genai.Client(api_key=self._api_key)
+        model_name = self._model.removeprefix("models/")
+        generation_config = {
+            "system_instruction": request.system_prompt,
+            "max_output_tokens": request.max_output_tokens,
+        }
+        # Every Gemini 3 model ("gemini-3.6-flash", "gemini-3.1-flash-lite", but also
+        # "gemini-3-flash-preview") thinks by default; without a low level the thinking used the
+        # whole output budget and the reply stopped at MAX_TOKENS (seen live 2026-11-14).
+        if _is_gemini_3(model_name):
+            # Gemini 3.x uses thinking_level instead of a sampling temperature. Low
+            # reasoning keeps short assistant replies within the interactive timeout.
+            generation_config["thinking_config"] = {"thinking_level": "low"}
+        else:
+            generation_config["temperature"] = request.temperature
         try:
             import asyncio
 
@@ -58,10 +72,7 @@ class GeminiLLMProvider:
                     client.models.generate_content,
                     model=self._model,
                     contents=request.user_prompt,
-                    config={
-                        "system_instruction": request.system_prompt,
-                        "max_output_tokens": request.max_output_tokens,
-                    },
+                    config=generation_config,
                 ),
                 timeout=request.timeout_seconds,
             )
@@ -69,10 +80,25 @@ class GeminiLLMProvider:
             raise LLMError(f"Gemini request timed out after {request.timeout_seconds}s") from exc
         except Exception as exc:  # noqa: BLE001 - any SDK/network failure becomes LLMError
             raise LLMError(f"Gemini request failed: {exc}") from exc
+        if _finish_reason(response) == "MAX_TOKENS":
+            # Thinking models spend part of max_output_tokens on internal reasoning; a reply cut
+            # off mid-sentence must never be shown (or verified) as if it were complete.
+            raise LLMError("Gemini stopped at the output token limit; the reply was incomplete")
         text = getattr(response, "text", None)
         if not text:
             raise LLMError("Gemini returned an empty response")
         return GenerationResult(text=text, model_identifier=self._model)
+
+
+def _finish_reason(response: object) -> str | None:
+    """'STOP', 'MAX_TOKENS', ... of the first candidate, or None if the SDK did not say."""
+    try:
+        reason = response.candidates[0].finish_reason  # type: ignore[attr-defined]
+    except (AttributeError, IndexError, TypeError):
+        return None
+    if reason is None:
+        return None
+    return str(getattr(reason, "name", reason)).rsplit(".", 1)[-1]
 
 
 class GeminiEmbeddingProvider:
@@ -131,3 +157,7 @@ class GeminiEmbeddingProvider:
             vectors = normalized
         return vectors
 
+
+def _is_gemini_3(model_name: str) -> bool:
+    """gemini-3.x-*, gemini-3-* and the -latest aliases that currently point at Gemini 3."""
+    return model_name.startswith(("gemini-3.", "gemini-3-"))

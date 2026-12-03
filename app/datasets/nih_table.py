@@ -28,6 +28,9 @@ CAPTION = re.compile(
 _CELL = r"(?:\d[\d,]*|NR|-)"
 _ROW = re.compile(rf"^\s*(?P<label>\S.*?)\s{{2,}}(?P<values>{_CELL}(?:\s+{_CELL})+)\s*$")
 _HEADER = re.compile(r"^\s*Diseases\s+(?P<cols>(?:[A-Za-z]+\s*)+)$")
+_VALUES_ONLY = re.compile(rf"^\s*(?P<values>{_CELL}(?:\s+{_CELL})+)\s*$")
+# Second half of a wrapped disease label: words only, no numbers (e.g. "Varicella").
+_LABEL_TAIL = re.compile(r"^\s*[A-Za-z(][A-Za-z ()&/.,-]{0,40}\s*$")
 
 # Slugs for the diseases VirusWatch prioritises. ILI/SARI are syndromes, never influenza counts.
 DISEASE_SLUGS = {
@@ -111,6 +114,7 @@ def parse_province_tables(text: str) -> TableParse:
 def _parse_one(lines: list[str], start: int, year: int, week: int, out: TableParse) -> None:
     columns: list[str] | None = None
     pending_label = ""
+    label_tail_allowed = False
     blank_run = 0
     index = start
     rows: list[tuple[str, list[str]]] = []
@@ -128,6 +132,23 @@ def _parse_one(lines: list[str], start: int, year: int, week: int, out: TablePar
                 break
             continue
         blank_run = 0
+        values_only = _VALUES_ONLY.match(line)
+        if (
+            pending_label
+            and values_only
+            and len(values_only.group("values").split()) == len(columns)
+        ):
+            # Wrapped label laid out as: "Chickenpox/" / "<values only>" / "Varicella".
+            rows.append((pending_label, values_only.group("values").split()))
+            pending_label = ""
+            label_tail_allowed = True
+            continue
+        if label_tail_allowed and _LABEL_TAIL.match(line):
+            label, values = rows[-1]
+            rows[-1] = ((label + " " + line.strip()).strip(), values)
+            label_tail_allowed = False
+            continue
+        label_tail_allowed = False
         row = _ROW.match(line)
         if row and len(row.group("values").split()) == len(columns):
             label = (
@@ -137,8 +158,9 @@ def _parse_one(lines: list[str], start: int, year: int, week: int, out: TablePar
             )
             pending_label = ""
             rows.append((label, row.group("values").split()))
-        elif re.search(r"[A-Za-z]/\s*$", line):  # wrapped label, e.g. "Chickenpox/"
-            pending_label = line.strip()
+        elif _LABEL_TAIL.match(line):
+            # First line of a wrapped label: "Chickenpox/" or "Diphtheria" (then "(Probable) 0 3 ...")
+            pending_label = (pending_label + " " + line.strip()).strip()
         elif rows:
             break
     if columns is None or not rows or columns[-1] != "Total":

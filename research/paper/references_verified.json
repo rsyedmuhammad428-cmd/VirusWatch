@@ -1,0 +1,524 @@
+{
+  "verified": {
+    "farrington1996": {
+      "doi": "10.2307/2983331",
+      "registry": "Crossref",
+      "title": "A Statistical Algorithm for the Early Detection of Outbreaks of Infectious Disease",
+      "container": "Journal of the Royal Statistical Society. Series A (Statistics in Society)",
+      "publisher": "Oxford University Press (OUP)",
+      "year": 1996,
+      "volume": "159",
+      "issue": "3",
+      "page": "547",
+      "authors": [
+        "Farrington, C. P.",
+        "Andrews, N. J.",
+        "Beale, A. D.",
+        "Catchpole, M. A."
+      ],
+      "url": "https://doi.org/10.2307/2983331"
+    },
+    "noufaily2013": {
+      "doi": "10.1002/sim.5595",
+      "registry": "Crossref",
+      "title": "An improved algorithm for outbreak detection in multiple surveillance systems",
+      "container": "Statistics in Medicine",
+      "publisher": "Wiley",
+      "year": 2012,
+      "volume": "32",
+      "issue": "7",
+      "page": "1206-1222",
+      "authors": [
+        "Noufaily, Angela",
+        "Enki, Doyo G.",
+        "Farrington, Paddy",
+        "Garthwaite, Paul",
+        "Andrews, Nick",
+        "Charlett, André"
+      ],
+      "url": "https://doi.org/10.1002/sim.5595"
+    },
+    "stroup1989": {
+      "doi": "10.1002/sim.4780080312",
+      "registry": "Crossref",
+      "title": "Detection of aberrations in the occurrence of notifiable diseases surveillance data",
+      "container": "Statistics in Medicine",
+      "publisher": "Wiley",
+      "year": 1989,
+      "volume": "8",
+      "issue": "3",
+      "page": "323-329",
+      "authors": [
+        "Stroup, Donna F.",
+        "Williamson, G. David",
+        "Herndon, Joy L.",
+        "Karon, John M."
+      ],
+      "url": "https://doi.org/10.1002/sim.4780080312"
+    },
+    "serfling1963": {
+      "doi": "10.2307/4591848",
+      "registry": "Crossref",
+      "title": "Methods for Current Statistical Analysis of Excess Pneumonia-Influenza Deaths",
+      "container": "Public Health Reports (1896-1970)",
+      "publisher": "JSTOR",
+      "year": 1963,
+      "volume": "78",
+      "issue": "6",
+      "page": "494",
+      "authors": [
+        "Serfling, Robert E."
+      ],
+      "url": "https://doi.org/10.2307/4591848"
+    },
+    "hohle2007": {
+      "doi": "10.1007/s00180-007-0074-8",
+      "registry": "Crossref",
+      "title": "$${\\tt surveillance}$$ : An R package for the monitoring of infectious diseases",
+      "container": "Computational Statistics",
+      "publisher": "Springer Science and Business Media LLC",
+      "year": 2007,
+      "volume": "22",
+      "issue": "4",
+      "page": "571-582",
+      "authors": [
+        "Höhle, Michael"
+      ],
+      "url": "https://doi.org/10.1007/s00180-007-0074-8"
+    },
+    "salmon2016": {
+      "doi": "10.18637/jss.v070.i10",
+      "registry": "Crossref",
+      "title": "Monitoring Count Time Series in\n                    <i>R</i>\n                    : Aberration Detection in Public Health Surveillance",
+      "container": "Journal of Statistical Software",
+      "publisher": "Foundation for Open Access Statistic",
+      "year": 2016,
+      "volume": "70",
+      "issue": "10",
+      "page": null,
+      "authors": [
+        "Salmon, Maëlle",
+        "Schumacher, Dirk",
+        "Höhle, Michael"
+      ],
+      "url": "https://doi.org/10.18637/jss.v070.i10"
+    },
+    "unkel2012": {
+      "doi": "10.1111/j.1467-985X.2011.00714.x",
+      "registry": "Crossref",
+      "title": "Statistical Methods for the Prospective Detection of Infectious Disease Outbreaks: A Review",
+      "container": "Journal of the Royal Statistical Society Series A: Statistics in Society",
+      "publisher": "Oxford University Press (OUP)",
+      "year": 2011,
+      "volume": "175",
+      "issue": "1",
+      "page": "49-82",
+      "authors": [
+        "Unkel, Steffen",
+        "Farrington, C. Paddy",
+        "Garthwaite, Paul H.",
+        "Robertson, Chris",
+        "Andrews, Nick"
+      ],
+      "url": "https://doi.org/10.1111/j.1467-985X.2011.00714.x"
+    },
+    "buckeridge2007": {
+      "doi": "10.1016/j.jbi.2006.09.003",
+      "registry": "Crossref",
+      "title": "Outbreak detection through automated surveillance: A review of the determinants of detection",
+      "container": "Journal of Biomedical Informatics",
+      "publisher": "Elsevier BV",
+      "year": 2007,
+      "volume": "40",
+      "issue": "4",
+      "page": "370-379",
+      "authors": [
+        "Buckeridge, David L."
+      ],
+      "url": "https://doi.org/10.1016/j.jbi.2006.09.003"
+    },
+    "hutwagner2003": {
+      "doi": "10.1007/pl00022319",
+      "registry": "Crossref",
+      "title": "The bioterrorism preparedness and response Early Aberration Reporting System (EARS)",
+      "container": "Journal of Urban Health",
+      "publisher": "Springer Science and Business Media LLC",
+      "year": 2003,
+      "volume": "80",
+      "issue": "S1",
+      "page": "i89-i96",
+      "authors": [
+        "Hutwagner, Lori",
+        "Thompson, William",
+        "Seeman, G. Matthew",
+        "Treadwell, Tracee"
+      ],
+      "url": "https://doi.org/10.1007/pl00022319"
+    },
+    "bedubourg2017": {
+      "doi": "10.1371/journal.pone.0181227",
+      "registry": "Crossref",
+      "title": "Evaluation and comparison of statistical methods for early temporal detection of outbreaks: A simulation-based study",
+      "container": "PLOS ONE",
+      "publisher": "Public Library of Science (PLoS)",
+      "year": 2017,
+      "volume": "12",
+      "issue": "7",
+      "page": "e0181227",
+      "authors": [
+        "Bédubourg, Gabriel",
+        "Le Strat, Yann"
+      ],
+      "url": "https://doi.org/10.1371/journal.pone.0181227"
+    },
+    "kleinman2006": {
+      "doi": "10.1177/0962280206071641",
+      "registry": "Crossref",
+      "title": "Assessing surveillance using sensitivity, specificity and timeliness",
+      "container": "Statistical Methods in Medical Research",
+      "publisher": "SAGE Publications",
+      "year": 2006,
+      "volume": "15",
+      "issue": "5",
+      "page": "445-464",
+      "authors": [
+        "Kleinman, Ken P",
+        "Abrams, Allyson M"
+      ],
+      "url": "https://doi.org/10.1177/0962280206071641"
+    },
+    "rubin1976": {
+      "doi": "10.1093/biomet/63.3.581",
+      "registry": "Crossref",
+      "title": "Inference and missing data",
+      "container": "Biometrika",
+      "publisher": "Oxford University Press (OUP)",
+      "year": 1976,
+      "volume": "63",
+      "issue": "3",
+      "page": "581-592",
+      "authors": [
+        "RUBIN, DONALD B."
+      ],
+      "url": "https://doi.org/10.1093/biomet/63.3.581"
+    },
+    "littlerubin2019": {
+      "doi": "10.1002/9781119482260",
+      "registry": "Crossref",
+      "title": "Statistical Analysis with Missing Data, Third Edition",
+      "container": "Wiley Series in Probability and Statistics",
+      "publisher": "Wiley",
+      "year": 2019,
+      "volume": null,
+      "issue": null,
+      "page": null,
+      "authors": [
+        "Little, Roderick",
+        "Rubin, Donald"
+      ],
+      "url": "https://doi.org/10.1002/9781119482260"
+    },
+    "gibbons2014": {
+      "doi": "10.1186/1471-2458-14-147",
+      "registry": "Crossref",
+      "title": "Measuring underreporting and under-ascertainment in infectious disease datasets: a comparison of methods",
+      "container": "BMC Public Health",
+      "publisher": "Springer Science and Business Media LLC",
+      "year": 2014,
+      "volume": "14",
+      "issue": "1",
+      "page": null,
+      "authors": [
+        "Gibbons, Cheryl L",
+        "Mangen, Marie-Josée J",
+        "Plass, Dietrich",
+        "Havelaar, Arie H",
+        "Brooke, Russell John",
+        "Kramarz, Piotr",
+        "Peterson, Karen L",
+        "Stuurman, Anke L",
+        "Cassini, Alessandro",
+        "Fèvre, Eric M",
+        "Kretzschmar, Mirjam EE"
+      ],
+      "url": "https://doi.org/10.1186/1471-2458-14-147"
+    },
+    "hohle2014": {
+      "doi": "10.1111/biom.12194",
+      "registry": "Crossref",
+      "title": "Bayesian nowcasting during the STEC O104:H4 outbreak in Germany, 2011",
+      "container": "Biometrics",
+      "publisher": "Oxford University Press (OUP)",
+      "year": 2014,
+      "volume": "70",
+      "issue": "4",
+      "page": "993-1002",
+      "authors": [
+        "Höhle, Michael",
+        "an der Heiden, Matthias"
+      ],
+      "url": "https://doi.org/10.1111/biom.12194"
+    },
+    "mcgough2020": {
+      "doi": "10.1371/journal.pcbi.1007735",
+      "registry": "Crossref",
+      "title": "Nowcasting by Bayesian Smoothing: A flexible, generalizable model for real-time epidemic tracking",
+      "container": "PLOS Computational Biology",
+      "publisher": "Public Library of Science (PLoS)",
+      "year": 2020,
+      "volume": "16",
+      "issue": "4",
+      "page": "e1007735",
+      "authors": [
+        "McGough, Sarah F.",
+        "Johansson, Michael A.",
+        "Lipsitch, Marc",
+        "Menzies, Nicolas A."
+      ],
+      "url": "https://doi.org/10.1371/journal.pcbi.1007735"
+    },
+    "sen1968": {
+      "doi": "10.1080/01621459.1968.10480934",
+      "registry": "Crossref",
+      "title": "Estimates of the Regression Coefficient Based on Kendall's Tau",
+      "container": "Journal of the American Statistical Association",
+      "publisher": "Informa UK Limited",
+      "year": 1968,
+      "volume": "63",
+      "issue": "324",
+      "page": "1379-1389",
+      "authors": [
+        "Sen, Pranab Kumar"
+      ],
+      "url": "https://doi.org/10.1080/01621459.1968.10480934"
+    },
+    "mann1945": {
+      "doi": "10.2307/1907187",
+      "registry": "Crossref",
+      "title": "Nonparametric Tests Against Trend",
+      "container": "Econometrica",
+      "publisher": "JSTOR",
+      "year": 1945,
+      "volume": "13",
+      "issue": "3",
+      "page": "245",
+      "authors": [
+        "Mann, Henry B."
+      ],
+      "url": "https://doi.org/10.2307/1907187"
+    },
+    "flahault1998": {
+      "doi": "10.1001/jama.280.15.1330",
+      "registry": "Crossref",
+      "title": "FluNet as a Tool for Global Monitoring of Influenza on the Web",
+      "container": "JAMA",
+      "publisher": "American Medical Association (AMA)",
+      "year": 1998,
+      "volume": "280",
+      "issue": "15",
+      "page": "1330",
+      "authors": [
+        "Flahault, Antoine"
+      ],
+      "url": "https://doi.org/10.1001/jama.280.15.1330"
+    },
+    "wilkinson2016": {
+      "doi": "10.1038/sdata.2016.18",
+      "registry": "Crossref",
+      "title": "The FAIR Guiding Principles for scientific data management and stewardship",
+      "container": "Scientific Data",
+      "publisher": "Springer Science and Business Media LLC",
+      "year": 2016,
+      "volume": "3",
+      "issue": "1",
+      "page": null,
+      "authors": [
+        "Wilkinson, Mark D.",
+        "Dumontier, Michel",
+        "Aalbersberg, IJsbrand Jan",
+        "Appleton, Gabrielle",
+        "Axton, Myles",
+        "Baak, Arie",
+        "Blomberg, Niklas",
+        "Boiten, Jan-Willem",
+        "da Silva Santos, Luiz Bonino",
+        "Bourne, Philip E.",
+        "Bouwman, Jildau",
+        "Brookes, Anthony J.",
+        "Clark, Tim",
+        "Crosas, Mercè",
+        "Dillo, Ingrid",
+        "Dumon, Olivier",
+        "Edmunds, Scott",
+        "Evelo, Chris T.",
+        "Finkers, Richard",
+        "Gonzalez-Beltran, Alejandra",
+        "Gray, Alasdair J.G.",
+        "Groth, Paul",
+        "Goble, Carole",
+        "Grethe, Jeffrey S.",
+        "Heringa, Jaap",
+        "’t Hoen, Peter A.C",
+        "Hooft, Rob",
+        "Kuhn, Tobias",
+        "Kok, Ruben",
+        "Kok, Joost",
+        "Lusher, Scott J.",
+        "Martone, Maryann E.",
+        "Mons, Albert",
+        "Packer, Abel L.",
+        "Persson, Bengt",
+        "Rocca-Serra, Philippe",
+        "Roos, Marco",
+        "van Schaik, Rene",
+        "Sansone, Susanna-Assunta",
+        "Schultes, Erik",
+        "Sengstag, Thierry",
+        "Slater, Ted",
+        "Strawn, George",
+        "Swertz, Morris A.",
+        "Thompson, Mark",
+        "van der Lei, Johan",
+        "van Mulligen, Erik",
+        "Velterop, Jan",
+        "Waagmeester, Andra",
+        "Wittenburg, Peter",
+        "Wolstencroft, Katherine",
+        "Zhao, Jun",
+        "Mons, Barend"
+      ],
+      "url": "https://doi.org/10.1038/sdata.2016.18"
+    },
+    "ji2023": {
+      "doi": "10.1145/3571730",
+      "registry": "Crossref",
+      "title": "Survey of Hallucination in Natural Language Generation",
+      "container": "ACM Computing Surveys",
+      "publisher": "Association for Computing Machinery (ACM)",
+      "year": 2023,
+      "volume": "55",
+      "issue": "12",
+      "page": "1-38",
+      "authors": [
+        "Ji, Ziwei",
+        "Lee, Nayeon",
+        "Frieske, Rita",
+        "Yu, Tiezheng",
+        "Su, Dan",
+        "Xu, Yan",
+        "Ishii, Etsuko",
+        "Bang, Ye Jin",
+        "Madotto, Andrea",
+        "Fung, Pascale"
+      ],
+      "url": "https://doi.org/10.1145/3571730"
+    },
+    "lewis2020": {
+      "doi": "10.48550/arXiv.2005.11401",
+      "registry": "DataCite (via doi.org)",
+      "title": "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks",
+      "container": null,
+      "publisher": "arXiv",
+      "year": 2020,
+      "volume": null,
+      "issue": null,
+      "page": null,
+      "authors": [
+        "Lewis, Patrick",
+        "Perez, Ethan",
+        "Piktus, Aleksandra",
+        "Petroni, Fabio",
+        "Karpukhin, Vladimir",
+        "Goyal, Naman",
+        "Küttler, Heinrich",
+        "Lewis, Mike",
+        "Yih, Wen-tau",
+        "Rocktäschel, Tim",
+        "Riedel, Sebastian",
+        "Kiela, Douwe"
+      ],
+      "url": "https://doi.org/10.48550/arXiv.2005.11401"
+    },
+    "es2023": {
+      "doi": "10.48550/arXiv.2309.15217",
+      "registry": "DataCite (via doi.org)",
+      "title": "Ragas: Automated Evaluation of Retrieval Augmented Generation",
+      "container": null,
+      "publisher": "arXiv",
+      "year": 2023,
+      "volume": null,
+      "issue": null,
+      "page": null,
+      "authors": [
+        "Es, Shahul",
+        "James, Jithin",
+        "Espinosa-Anke, Luis",
+        "Schockaert, Steven"
+      ],
+      "url": "https://doi.org/10.48550/arXiv.2309.15217"
+    },
+    "bashir2019": {
+      "doi": "10.1093/eurpub/ckz186.499",
+      "registry": "Crossref",
+      "title": "Laboratory based Influenza sentinel surveillance in Pakistan At NIC, Islamabad 2007-2017",
+      "container": "European Journal of Public Health",
+      "publisher": "Oxford University Press (OUP)",
+      "year": 2019,
+      "volume": "29",
+      "issue": "Supplement_4",
+      "page": null,
+      "authors": [
+        "Bashir, F",
+        "Fawad Khan, K",
+        "Zafar Qureshi, S",
+        "Khaudaidad, F",
+        "Sonia, R"
+      ],
+      "url": "https://doi.org/10.1093/eurpub/ckz186.499"
+    },
+    "haq2024": {
+      "doi": "10.26719/emhj.24.026",
+      "registry": "Crossref",
+      "title": "Assessment of the impact of integrated disease surveillance and response system on surveillance management at healthcare facilities in Pakistan",
+      "container": "Eastern Mediterranean Health Journal",
+      "publisher": "World Health Organization Regional Office for the Eastern Mediterranean (WHO/EMRO)",
+      "year": 2024,
+      "volume": "30",
+      "issue": "2",
+      "page": "109-115",
+      "authors": [
+        "Haq, Zia Ul",
+        "Fazid, Sheraz",
+        "Hussain, Basharat",
+        "Khan, Muhammad Fawad",
+        "Betanni, Asif",
+        "Behrawar, Bilal",
+        "Afridi, Shaheen"
+      ],
+      "url": "https://doi.org/10.26719/emhj.24.026"
+    },
+    "abdullah2019": {
+      "doi": "10.21307/pjm-2019-013",
+      "registry": "Crossref",
+      "title": "Dengue Outbreaks in Khyber Pakhtunkhwa (KPK), Pakistan in 2017: An Integrated Disease Surveillance and Response System (IDSRS)-Based Report",
+      "container": "Polish Journal of Microbiology",
+      "publisher": "Polish Society of Microbiologists",
+      "year": 2019,
+      "volume": "68",
+      "issue": "1",
+      "page": "115-119",
+      "authors": [
+        "ABDULLAH",
+        "ALI, SHER",
+        "SALMAN, MUHAMMAD",
+        "DIN, MISBAHUD",
+        "KHAN, KACHKOL",
+        "AHMAD, MUNIB",
+        "KHAN, FAISAL HAYAT",
+        "ARIF, MUHAMMAD"
+      ],
+      "url": "https://doi.org/10.21307/pjm-2019-013"
+    }
+  },
+  "failed": []
+}

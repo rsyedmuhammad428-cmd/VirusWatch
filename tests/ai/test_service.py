@@ -16,9 +16,26 @@ import pytest
 pytest.importorskip("sqlalchemy")  # app.ai.service imports AsyncConnection; see module docstring
 
 from app.ai.models import QuestionRequest  # noqa: E402
-from app.ai.service import AskService  # noqa: E402
+from app.ai.service import AskService, _DbStructuredDataSource  # noqa: E402
 from app.ai.workflow import INSUFFICIENT_EVIDENCE_TEXT  # noqa: E402
 from tests.conftest import make_settings  # noqa: E402
+
+
+class _EmptyRows:
+    def mappings(self):
+        return self
+
+    def all(self):
+        return []
+
+
+class _CaptureConnection:
+    def __init__(self):
+        self.params = None
+
+    async def execute(self, statement, params):
+        self.params = params
+        return _EmptyRows()
 
 
 async def test_ask_falls_back_to_insufficient_evidence_when_gemini_is_not_configured():
@@ -39,3 +56,30 @@ async def test_build_providers_returns_none_none_when_unconfigured():
     embedder, llm = service._build_providers()
     assert embedder is None
     assert llm is None
+
+
+async def test_structured_source_supplies_every_observation_query_parameter():
+    conn = _CaptureConnection()
+    source = _DbStructuredDataSource(conn)  # type: ignore[arg-type]
+
+    observations = await source.fetch_observations(
+        country_code="PK", disease="influenza_a", limit=20
+    )
+
+    assert observations == []
+    assert conn.params == {
+        "country": "PK",
+        "disease": "influenza_a",
+        "indicator": None,
+        "stream": None,
+        "geography": None,
+        "source": None,
+        "data_status": None,
+        "q": None,
+        "date_from": None,
+        "date_to": None,
+        "sort": "period_start",
+        "order": "desc",
+        "limit": 20,
+        "offset": 0,
+    }

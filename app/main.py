@@ -6,6 +6,8 @@ Run with the application factory (no import-time side effects):
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -13,7 +15,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app import __version__
-from app.api import health
+from app.api import frontend_api, health
 from app.api.v1 import router as v1_router
 from app.config import Settings, get_settings
 from app.core.auth import TokenVerifier
@@ -31,7 +33,29 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         log.info("startup", environment=settings.environment, version=__version__)
+        stop = asyncio.Event()
+        scheduler_task: asyncio.Task[None] | None = None
+        db_for_jobs: Database | None = getattr(app.state, "db", None)
+        if settings.ingestion_scheduler_enabled and db_for_jobs is not None:
+            from app.ingestion.scheduler import build_scheduler
+
+            scheduler_task = asyncio.create_task(
+                build_scheduler(db_for_jobs, settings).run_forever(
+                    tick_seconds=settings.ingestion_scheduler_tick_seconds, stop=stop
+                ),
+                name="ingestion-scheduler",
+            )
+            log.info("ingestion_scheduler_started", tick_seconds=settings.ingestion_scheduler_tick_seconds)
+        elif settings.ingestion_scheduler_enabled:
+            log.warning("ingestion_scheduler_disabled_no_database")
         yield
+        stop.set()
+        refreshes = list(getattr(app.state, "refresh_tasks", {}).values())
+        for task in [t for t in [scheduler_task, *refreshes] if t is not None]:
+            task.cancel()
+        for task in [t for t in [scheduler_task, *refreshes] if t is not None]:
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await task
         db: Database | None = getattr(app.state, "db", None)
         if db is not None:
             await db.dispose()
@@ -53,6 +77,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.token_verifier = TokenVerifier(settings)
     db_url = settings.supabase_db_url.get_secret_value()
     app.state.db = Database(db_url) if db_url else None
+    app.state.refresh_tasks = {}  # slug -> asyncio.Task for manual refreshes in progress
 
     # add_middleware: last added is outermost. Order: CORS > request context > size limit.
     app.add_middleware(BodySizeLimitMiddleware, max_bytes=settings.max_request_bytes)
@@ -63,11 +88,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_credentials=False,  # Bearer tokens in headers, no cookies
         allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
         allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
-        expose_headers=["X-Request-ID"],
+        expose_headers=[
+            "X-Request-ID", "X-Total-Count", "X-Exported-Count", "X-Truncated",
+            "X-Restricted-Excluded",
+        ],
         max_age=600,
     )
 
     register_exception_handlers(app)
     app.include_router(health.router)
+    app.include_router(frontend_api.router)
     app.include_router(v1_router)
     return app

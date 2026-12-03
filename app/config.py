@@ -28,6 +28,7 @@ class Settings(BaseSettings):
 
     gemini_api_key: SecretStr = SecretStr("")
     gemini_model: str = ""
+    gemini_fallback_models: str = ""
     gemini_embedding_model: str = ""
     embedding_dimensions: int = 768
 
@@ -58,6 +59,12 @@ class Settings(BaseSettings):
     ingestion_max_attempts: int = Field(4, ge=1, le=8)
     ingestion_max_download_mb: int = Field(100, ge=1, le=1024)
     ingestion_max_reject_fraction: float = Field(0.2, ge=0, le=1)
+    # Automatic fetching (on by default; it only starts when a database is configured). The API
+    # process checks every `tick` seconds for enabled sources whose next_fetch_at has passed and
+    # refreshes them. Safe with several API replicas (sources are claimed atomically). Set false
+    # when a separate `python -m app.cli scheduler` worker or `ingest-due` cron job is used.
+    ingestion_scheduler_enabled: bool = True
+    ingestion_scheduler_tick_seconds: int = Field(300, ge=30, le=3600)
 
     @field_validator("log_level", mode="before")
     @classmethod

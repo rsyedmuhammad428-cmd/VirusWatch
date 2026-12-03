@@ -88,7 +88,7 @@ def one(pg, indicator, pathogen=None, stream="sentinel", week=None, country=None
     if country is not None:
         w += (
             " and geography_id = (select id from public.geographies "
-            f"where country_code = '{country}')"
+            f"where country_code = '{country}' and admin_level = 'country')"
         )
     rows = obs_rows(
         pg, f"indicator = '{indicator}' and {p} and surveillance_stream = '{stream}'{w}"

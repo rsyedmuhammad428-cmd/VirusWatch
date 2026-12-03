@@ -64,6 +64,9 @@ on conflict on constraint geographies_natural_key do nothing
 # One statement per batch. Rows whose country has no geography row are dropped by the inner join,
 # so the caller MUST compare inserted + existing against the batch size.
 #
+# retrieved_at comes from the worker's clock; least(..., now()) stops a fast host clock from
+# recording a retrieval time in the future (seen on 2026-11-13 with a Windows clock ~1 h ahead).
+#
 # On conflict the value-bearing columns are refreshed. data_status becomes 'revised' only when a
 # value actually changed (and the new value is not a blank). The BEFORE UPDATE trigger
 # log_observation_revision() preserves the previous value in observation_revisions.
@@ -87,7 +90,8 @@ upserted as (
   )
   select cast(:source_id as uuid), g.id, cast(:run_id as uuid), r.disease, r.pathogen, r.indicator,
          r.indicator_type, r.surveillance_stream, r.reporting_period_start, r.reporting_period_end,
-         cast(:retrieved_at as timestamptz), r.value_numeric, r.numerator, r.denominator, r.unit,
+         least(cast(:retrieved_at as timestamptz), now()), r.value_numeric, r.numerator,
+         r.denominator, r.unit,
          r.data_status,
          coalesce(array(select jsonb_array_elements_text(r.quality_flags)), '{}'::text[]),
          r.source_record_id, r.source_url, cast(:checksum as text),
@@ -129,4 +133,37 @@ COUNT_REVISIONS_FOR_RUN = """
 select count(*) as revised
 from public.observation_revisions
 where superseded_by_ingestion_run_id = cast(:run_id as uuid)
+"""
+
+# --- Scheduling (migration 0012) -----------------------------------------------------------
+
+# Atomically claim every due, enabled, scheduled source among the given slugs (those with a remote
+# connector). Pushing next_fetch_at one interval ahead BEFORE fetching is a lease: a second worker
+# running the same statement concurrently skips the row (row lock + re-checked predicate), and if
+# this worker dies mid-run the source simply comes due again one interval later.
+CLAIM_DUE_SOURCES = """
+update public.data_sources s
+   set next_fetch_at = now() + make_interval(mins => s.fetch_interval_minutes)
+ where s.enabled
+   and s.fetch_interval_minutes is not null
+   and (s.next_fetch_at is null or s.next_fetch_at <= now())
+   and s.slug in (select jsonb_array_elements_text(cast(:slugs as jsonb)))
+returning s.id, s.slug, s.fetch_interval_minutes, s.consecutive_failures
+"""
+
+GET_SCHEDULE = """
+select id, slug, fetch_interval_minutes, consecutive_failures
+from public.data_sources
+where slug = :slug
+"""
+
+# delay_seconds NULL keeps next_fetch_at as is (sources that are never scheduled).
+RECORD_SCHEDULE_OUTCOME = """
+update public.data_sources
+   set next_fetch_at = case
+         when cast(:delay_seconds as double precision) is null then next_fetch_at
+         else now() + make_interval(secs => cast(:delay_seconds as double precision))
+       end,
+       consecutive_failures = cast(:consecutive_failures as integer)
+ where id = cast(:source_id as uuid)
 """

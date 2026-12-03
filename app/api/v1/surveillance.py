@@ -1,4 +1,8 @@
-"""Public, read-only surveillance endpoints (run as database role `anon`: RLS applies)."""
+"""Read-only surveillance endpoints.
+
+Visitors (no token) run as database role `anon`; signed-in callers run as `authenticated` with their
+own claims (viewer_conn). Row-level security decides visibility either way: restricted sources
+(migration 0014) are returned to administrators only, never to anyone else."""
 
 from __future__ import annotations
 
@@ -9,7 +13,7 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-from app.api.deps import public_conn
+from app.api.deps import viewer_conn
 from app.api.v1.common import fetch
 from app.core.errors import AppError
 from app.surveillance import queries, service
@@ -17,7 +21,7 @@ from app.surveillance import schemas as s
 
 router = APIRouter(prefix="/surveillance", tags=["surveillance"])
 
-Conn = Annotated[AsyncConnection, Depends(public_conn)]
+Conn = Annotated[AsyncConnection, Depends(viewer_conn)]
 Country = Annotated[
     str | None,
     Query(pattern=r"^[A-Za-z]{2}$", description="ISO 3166-1 alpha-2 country code, e.g. PK"),
@@ -27,6 +31,11 @@ Stream = Annotated[
     Literal["sentinel", "nonsentinel", "undefined"] | None,
     Query(description="Sampling stream. Streams are separate series and are never merged."),
 ]
+ObservationStatus = Literal["reported", "provisional", "revised", "estimated", "missing"]
+ObservationSort = Literal[
+    "period_start", "disease", "geography", "indicator", "value", "published_at", "source"
+]
+SortOrder = Literal["asc", "desc"]
 DateFrom = Annotated[date | None, Query(description="Include periods ending on/after this date")]
 DateTo = Annotated[date | None, Query(description="Include periods starting on/before this date")]
 
@@ -60,8 +69,14 @@ async def observations(
     disease: Identifier = None,
     indicator: Identifier = None,
     stream: Stream = None,
+    geography: Annotated[str | None, Query(max_length=120)] = None,
+    source: Annotated[str | None, Query(max_length=120)] = None,
+    data_status: ObservationStatus | None = None,
+    q: Annotated[str | None, Query(max_length=200)] = None,
     date_from: DateFrom = None,
     date_to: DateTo = None,
+    sort: ObservationSort = "period_start",
+    order: SortOrder = "desc",
     limit: Annotated[int, Query(ge=1, le=1000)] = 100,
     offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
 ) -> s.ObservationsResponse:
@@ -71,8 +86,14 @@ async def observations(
         queries.OBSERVATIONS,
         {
             **_series_params(country, disease, indicator, stream),
+            "geography": geography.strip() if geography and geography.strip() else None,
+            "source": source.strip() if source and source.strip() else None,
+            "data_status": data_status,
+            "q": q.strip() if q and q.strip() else None,
             "date_from": date_from,
             "date_to": date_to,
+            "sort": sort,
+            "order": order,
             "limit": limit,
             "offset": offset,
         },

@@ -14,18 +14,17 @@ but the actual compiled graph has never been run -- see docs/PHASE5_REPORT.md.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any, TypedDict
 
+from app.ai.conversation import ResolvedTurn, conversational_reply, resolve_turn
 from app.ai.models import EvidenceBundle, QuestionRequest, WorkflowAnswer
 from app.ai.ports import DocumentRetriever, EmbeddingProvider, LLMProvider, StructuredDataSource
 from app.ai.workflow import (
-    _generate_with_bounded_retries,  # noqa: PLC2701 - same module family
-    build_citations,
     build_evidence_bundle,
-    build_limitations,
     classify_intent,
-    last_update_timestamps,
-    reporting_periods,
+    conversational_answer,
+    finalize_answer,
 )
 
 
@@ -33,6 +32,7 @@ class GraphState(TypedDict, total=False):
     """Typed graph state (promprt2.txt: "typed graph state"). Each node reads/writes a subset."""
 
     request: QuestionRequest
+    turn: ResolvedTurn
     intent: str
     bundle: EvidenceBundle
     answer: WorkflowAnswer
@@ -73,69 +73,37 @@ def build_graph(deps: GraphDeps) -> Any:
     StateGraph, END = _import_langgraph()
 
     async def interpret(state: GraphState) -> GraphState:
-        return {"intent": classify_intent(state["request"].text)}
+        turn = resolve_turn(state["request"])
+        if conversational_reply(turn.kind) is not None:
+            # Greeting / thanks / help: answered without retrieval; later nodes see "answer" set.
+            return {"turn": turn, "answer": conversational_answer(turn, datetime.now(UTC))}
+        return {"turn": turn, "intent": classify_intent(turn.intent_text)}
 
     async def retrieve(state: GraphState) -> GraphState:
+        if "answer" in state:
+            return {}
+        turn = state["turn"]
         bundle = await build_evidence_bundle(
-            state["request"],
+            turn.request,
             state["intent"],  # type: ignore[arg-type]
             structured_source=deps.structured_source,
             embedder=deps.embedder,
             retriever=deps.retriever,
+            query_text=turn.retrieval_text,
         )
         return {"bundle": bundle}
 
     async def generate_and_verify(state: GraphState) -> GraphState:
-        request = state["request"]
-        bundle = state["bundle"]
-        intent = state["intent"]  # type: ignore[assignment]
-        limitations = build_limitations(bundle, intent)  # type: ignore[arg-type]
-
-        if bundle.is_empty:
-            from app.ai.workflow import INSUFFICIENT_EVIDENCE_TEXT
-
-            return {
-                "answer": WorkflowAnswer(
-                    answer_text=INSUFFICIENT_EVIDENCE_TEXT,
-                    citations=(),
-                    reporting_periods=(),
-                    last_update_timestamps=(),
-                    limitations=limitations or ("No evidence was available for this question.",),
-                    intent=intent,  # type: ignore[arg-type]
-                    insufficient_evidence=True,
-                )
-            }
-
-        draft = await _generate_with_bounded_retries(request, bundle, deps.llm)
-        if not draft.citation_ok:
-            from app.ai.workflow import INSUFFICIENT_EVIDENCE_TEXT
-
-            return {
-                "answer": WorkflowAnswer(
-                    answer_text=INSUFFICIENT_EVIDENCE_TEXT,
-                    citations=(),
-                    reporting_periods=reporting_periods(bundle),
-                    last_update_timestamps=last_update_timestamps(bundle),
-                    limitations=limitations
-                    + ("The draft answer could not be verified against the retrieved evidence.",),
-                    intent=intent,  # type: ignore[arg-type]
-                    insufficient_evidence=True,
-                    model_identifier=draft.model_identifier,
-                )
-            }
-
-        return {
-            "answer": WorkflowAnswer(
-                answer_text=draft.text,
-                citations=build_citations(bundle),
-                reporting_periods=reporting_periods(bundle),
-                last_update_timestamps=last_update_timestamps(bundle),
-                limitations=limitations,
-                intent=intent,  # type: ignore[arg-type]
-                insufficient_evidence=False,
-                model_identifier=draft.model_identifier,
-            )
-        }
+        if "answer" in state:
+            return {}
+        answer = await finalize_answer(
+            state["turn"],
+            state["intent"],  # type: ignore[arg-type]
+            state["bundle"],
+            deps.llm,
+            datetime.now(UTC),
+        )
+        return {"answer": answer}
 
     graph = StateGraph(GraphState)
     graph.add_node("interpret", interpret)

@@ -1,13 +1,114 @@
 # VirusWatch backend
 
+## Current project progress (verified 2026-11-11)
+
+This section describes the application as it is currently wired and running. It supersedes older
+statements below that say the API has never been started. The local FastAPI API is reachable at
+`http://localhost:8002`; the frontend is served at `http://localhost:8081`.
+
+### Executive summary
+
+- **Frontend ↔ API network connection: working locally.** The Settings page was pointed at
+  `http://localhost:8002` and its connection test now reports Connected.
+- **Database/schema readiness: working at verification time.** `GET /ready` returned HTTP 200
+  with `database: ok` and `schema: ok`. This proves the service can reach the configured database
+  and required schema; it does **not** prove surveillance observations have been loaded.
+- **Live database inventory checked 2026-11-11.** The database-backed endpoints returned 5
+  registered sources (0 enabled), 0 successful source runs, 0 observations, 0 observation-backed
+  geographies, and 0 latest surveillance series. The source rows are metadata, not imported data.
+- **Data shown in most frontend pages: not live database data.** The browser calls the FastAPI
+  server, but its `/api/...` compatibility endpoints return hard-coded in-memory example records
+  from `app/api/frontend_api.py`. They do not query Supabase and restart to their original values
+  when the API process restarts. Surveillance Explorer has since been wired to the versioned,
+  database-backed observations API; the other pages below still use compatibility responses.
+- **Data files are present, but are not automatically injected.** The `data/` folder and
+  `data/provenance/manifest.json` contain supplied datasets and documents. The migrations seed
+  reference metadata only; migration `20261029000007_seed_reference_data.sql` explicitly inserts
+  no surveillance observations. Data must be explicitly ingested into the database before the
+  database-backed surveillance endpoints can return it.
+- The repository currently has 16 local data artifacts and 42 manifest dataset entries. The
+  manifest marks 36 entries' licences as unverified, 3 as open, and 3 with no licence stated.
+  Local files and test fixtures are not database rows; the synthetic FluNet fixture is test-only.
+- **Automatic source updates (added 2026-11-13).** Sources with a downloadable official endpoint
+  are checked on a schedule (WHO FluNet CSV and the NIH weekly-bulletin PDFs, every 12 hours) by
+  the scheduler in `app/ingestion/scheduler.py`; admins can also trigger a refresh. This is
+  periodic surveillance data (weekly), **not a live feed**: pages show each source's latest
+  *reporting period* and its last/next fetch. See "Automatic source updates" below.
+
+**Update 2026-11-13:** every `/api/*` compatibility route now reads the database (no in-memory
+or demo data remains; without a database they return 503). The demo `/api/ai/ask` and
+`/api/ai/ask/stream` routes, which returned invented figures, were removed; the assistant uses
+`/api/v1/ai/ask`. Notification preferences are served only by `/api/v1/me/notifications*`.
+
+### Page-by-page connection and data status
+
+| Frontend page | Current request/data path | What appears and why it is limited | Live/automatic? |
+|---|---|---|---|
+| Overview / Dashboard (`/dashboard`) | `/api/summary`, `/api/freshness`, `/api/activity`, `/api/diseases`, `/api/diseases/{slug}/series` | Database-backed (2026-11-13): counts over stored observations, freshness judged on reporting periods, activity from `ingestion_runs`, the trend shows one real stored series. | Database: yes. Scheduled fetching: yes. |
+| Surveillance Explorer (`/surveillance`) | `/api/v1/surveillance/observations` | Now reads the database-backed, RLS-protected API. Filters/search, pagination, sorting, CSV export, null values, and source/retrieval provenance use the returned database rows. On 2026-11-11 the endpoint returned HTTP 200 with zero rows, so the correct page result is an empty state; no observations have been verified as ingested. Disease and indicator filter inputs use canonical database IDs. | Database API: yes. Live feed: no; ingestion remains manual. |
+| Disease Explorer (`/diseases`) | `/api/diseases` | Only diseases with stored observations (29 on 2026-11-13), with sources, countries and period range taken from the data. Category is not recorded, so it is null. | Database: yes. |
+| Disease detail (`/diseases/{slug}`) | `/api/series`, `/api/series/points`, `/api/anomalies`, `/api/reports` | Series explorer: pick one stored series (source x geography x disease x pathogen x indicator x stream x unit), date range, gaps kept, unit/source/coverage/freshness/limitations shown. No sub-national comparison (none stored). | Database: yes. |
+| Geographic Explorer (`/geography`) | `/api/geographies`, `/api/series` | Region picker + series explorer for that geography. Only national-level data is stored, so no province/district filters or maps are offered. (Fixed 2026-11-13: the page used to draw different sources and streams as one line.) | Database: yes. |
+| Trends & Anomalies (`/anomalies`) | `/api/anomalies`, `/api/series`, `/api/heatmap`, `/api/completeness` | Flagged analysis results with 26-week history of the same series; like-for-like heatmap with latest-period bar comparison; reporting completeness per series and NIH per-province reporting (admins only). | Database: yes. |
+| AI Research Assistant (`/assistant`) | `/api/v1/ai/ask`, `/api/v1/ai/chart` | Answer mode: database + approved-document evidence with citation checks. Chart mode (AI Chart Intelligence): deterministic interpretation, real stored series only, computed explanation, citations, limitations. Both run as `anon`: restricted (NIH) data is never used. | Database: yes. |
+| Data Sources (`/data-sources`) | `/api/sources`, `POST /api/v1/sources/{slug}/refresh` | Database-backed since 2026-11-13: every registered source with its reporting frequency, latest reporting period, record count, last successful fetch, last check, next scheduled check and freshness (judged on the reporting period). Admins get a "Fetch latest now" button. | Database: yes. Scheduled fetching: yes (FluNet, NIH). |
+| Reports (`/reports`) | `/api/reports` | Approved documents from the `documents` table. The table is empty on 2026-11-13, so the page shows an empty state. | Database: yes. Documents: none ingested yet. |
+| Notifications (`/notifications`) | `/api/notifications` (sign-in required) | The signed-in user's `notification_history` rows (RLS-scoped). Preferences use `/api/v1/me/notifications*`. No notifications exist on 2026-11-13. | Database: yes. |
+| Settings (`/settings`) | `/health` check; browser local storage for the API URL; profile/auth via Supabase | The connection badge proves only that the FastAPI process answers `/health`. It does not run `/ready` or verify that all page endpoints use database data. API URL is overridden by browser local storage before the build-time `VITE_API_BASE_URL`. | Health check: yes. Periodic backend data refresh: no. |
+| Administration (`/admin`) | Supabase Auth and `user_roles` table; no admin API actions | The admin-role check is a real Supabase query. Document upload, ingestion trigger and processing queue are UI placeholders; actions are disabled or report that backend endpoints are pending. | Role check: live Supabase query. Admin operations: not implemented in UI. |
+
+### Why this happens: two API layers currently coexist
+
+1. The frontend mostly calls the unversioned compatibility API in `app/api/frontend_api.py`:
+   `/api/summary`, `/api/observations`, `/api/anomalies`, and similar paths. These functions return
+   Python module-level constants and do not read from the database. Surveillance Explorer is the
+   current exception: it calls `/api/v1/surveillance/observations`. Some other data, including
+   disease time series and the AI SSE response, is generated from fixed example values.
+2. A database-backed API is also implemented under `/api/v1/`: for example,
+   `/api/v1/surveillance/observations`, `/api/v1/surveillance/geographies`,
+   `/api/v1/surveillance/trends`, `/api/v1/surveillance/alerts`, `/api/v1/sources`, and
+   `/api/v1/ai/ask`. These use SQL repositories/RLS and can only show records actually stored in the
+   database. Surveillance Explorer and the AI Research Assistant now use database-backed routes;
+   most other pages are not wired to them yet.
+3. The real ingestion/analysis pipeline is callable through `python -m app.cli ingest ...` and
+   `python -m app.cli analyze`, but the repository does not automatically schedule those commands.
+   Sources are seeded disabled. The supplied CDC/NIH local files and other files in `data/` do not
+   become observations until the appropriate connector successfully imports them.
+
+This is why the backend can be “Connected” and `/ready` can say the database/schema are healthy,
+while most pages still show sparse, inaccurate-looking, or artificial charts. Surveillance Explorer
+now reads the actual database, but currently shows no rows because no observations are loaded there.
+
+### What must change for production-like data
+
+1. Replace the hard-coded responses in `app/api/frontend_api.py` with adapters to the database-backed
+   services, or update each frontend page to use the versioned `/api/v1/...` endpoints. Keep one
+   canonical data contract so example values cannot be confused with operational data.
+2. Ingest only datasets with verified source, geography, indicator, time period and permissions;
+   confirm database row counts and provenance after ingestion. Do not treat the current Sindh example
+   point or example anomalies as epidemiological facts.
+3. Run analysis after ingestion and show the stored analysis result plus its freshness/methodology.
+   Add an actual scheduler/worker if automatic updates are required; document its cadence and failure
+   monitoring.
+4. Point dashboard, disease details, geography, anomalies, data sources, reports and notifications
+   at database-backed endpoints. Make AI streaming use the same retrieval workflow as `/api/v1/ai/ask`
+   so its visible retrieval steps/citations describe real retrieval.
+5. Add frontend/backend integration verification against a non-empty database and distinguish
+   `/health` (process responds) from `/ready` (database and schema ready) in Settings.
+
+The rest of this README describes the backend architecture and intended database-backed pipeline.
+Some prior phase/status notes below were written before the current local runtime was available;
+the verified integration details above take precedence where they conflict.
+
 AI-assisted infectious-disease **surveillance information** platform (Pakistan first, comparable with the US).
 It reports surveillance indicators and flags statistical anomalies. It does **not** diagnose people, measure
 airborne viruses, or confirm outbreaks because a number went up.
 
-> **Status: Phases 1–7 of 9.** Skeleton, schema/RLS/auth, WHO FluNet ingestion, the statistical analysis engine, the
-> surveillance API, email scheduling, RAG + Gemini, and CDC FluView/NIH bulletin connectors exist. **Everything has been
-> tested against real supplied fixtures where fixtures exist, and with fakes elsewhere; the HTTP/FastAPI layer has never
-> been started in this sandbox** (see [Status](#status)). See [Status](#status) for exactly what is and is not verified.
+> **Historical build note:** Phases 1–7 of 9 and the verification table in [Status](#status) describe an earlier
+> sandbox snapshot. That snapshot could not start FastAPI. The current local API and database readiness were verified
+> on 2026-11-11; see [Current project progress](#current-project-progress-verified-2026-11-11) for the current
+> frontend wiring, demo-data limitation, and runtime checks. A running server still does not mean its pages use live
+> database records.
 
 ## File structure
 
@@ -183,6 +284,71 @@ non-sentinel, not-defined, kept as separate series): `specimens_processed`, `inf
 **First real run checklist.** (1) Run `--dry-run` and read the header/row-count report. (2) Confirm the
 WHO data licence yourself; it is unverified and `allow_public_export` is deliberately unset. (3) Only then
 enable the source (`update public.data_sources set enabled = true ...`) and set `terms_verified_at`.
+
+## Automatic source updates
+
+Each source's acquisition mode follows from what the publisher actually offers (checked 2026-11-13):
+
+| Source | Publisher releases | How VirusWatch gets it | Checked |
+|---|---|---|---|
+| `who_flunet` | weekly | CSV from WHO's FLUMART OData endpoint | every 12 h |
+| `pk_nih_weekly_bulletin` | weekly | newest bulletin PDFs linked from the NIH weekly-bulletin page | every 12 h |
+| `cdc_fluview` | weekly | files downloaded by a person (CDC's download endpoint returned HTTP 404) | manual |
+| `cdc_nwss` | weekly | no connector yet (per-sample data needs a national aggregation method) | none |
+| `pk_kp_idsr_district_panel` | static | one-off research panel | none |
+
+**Running the scheduler** (pick one; they are interchangeable and safe to combine because a due
+source is claimed atomically before it is fetched):
+
+```bash
+INGESTION_SCHEDULER_ENABLED=true            # API process checks every INGESTION_SCHEDULER_TICK_SECONDS
+python -m app.cli scheduler                 # or: a dedicated long-running worker
+python -m app.cli ingest-due                # or: one pass, from cron / a CI schedule
+```
+
+**Manual refresh:** `POST /api/v1/sources/{slug}/refresh` (admin; 202, or 409 while one runs), the
+"Fetch latest now" button on the Data Sources page, or `python -m app.cli ingest --source <slug>`.
+
+**Guarantees.** Unchanged downloads are recognised by checksum and recorded as "checked, no new
+data". Observations are upserted on their natural key, so re-fetching never duplicates rows; a
+changed value becomes a revision. Timeouts, network errors, HTTP 429 and 5xx are retried within a
+run (honouring `Retry-After`); a failed run stores nothing, and the next check backs off
+(15 min, 30 min, 1 h ... up to the normal interval). A check that is more than 30 minutes overdue is
+flagged in the API (`next_fetch_overdue`) so a stopped scheduler is visible.
+
+**Freshness** is judged on the newest reporting period held versus the publisher's cadence (weekly:
+up to date within 14 days of the period end, delayed up to 28, stale beyond), never on the time of
+the last download. `data_sources.next_fetch_at`, `consecutive_failures`, `fetch_interval_minutes`
+and `reporting_frequency` (migration `20261113000012`) hold the schedule.
+
+**Licence status (reviewed 2026-11-13, stored in `data_sources.licence_review_status`,
+migration `20261113000013`).** Permission is **not** confirmed for any automatically fetched source:
+
+- `who_flunet`: `restricted`. WHO's dataset terms (not Creative Commons) allow use, distribution and
+  display for public health purposes with attribution, but any modification beyond style changes
+  needs WHO's prior written authorization. VirusWatch derives positivity rates, so written
+  confirmation from WHO is still needed. Note: `terms_verified_at` was already set on this row before
+  the review (2026-11-12); it was not changed, but it conflicts with this finding.
+- `pk_nih_weekly_bulletin`: `no_terms_found`. NIH publishes no licence or terms; reuse is neither
+  permitted nor restricted. Written confirmation from NIH is needed before public redistribution.
+
+`allow_public_export` stays false for every source.
+
+**Container note:** NIH bulletins are PDFs; parsing needs `pdftotext`/`pdfinfo` (poppler-utils,
+installed in the Dockerfile). Without them NIH runs fail with "pdfinfo is not installed" and
+nothing is stored.
+
+## Source access control (migration `20261113000014`)
+
+`data_sources.access_level` is `public` or `restricted`. RLS on `observations` shows restricted
+sources only to administrators (`public.is_admin()`); visitors (`anon`) and signed-in
+non-admins never see them. `pk_nih_weekly_bulletin` is restricted until NIH's written
+permission is recorded. Consequences: NIH data appears only to admins in the series explorer,
+heatmap and completeness views; CSV export (`/api/observations/export`) and both AI endpoints run
+as `anon`, so NIH data is never exported or used in AI answers, even for admins. Source status
+metadata (record counts, last fetch) stays visible on the Data Sources page with a "Restricted"
+badge. To lift the restriction: `update public.data_sources set access_level = 'public' where
+slug = 'pk_nih_weekly_bulletin';` after permission is confirmed.
 
 ## Security model
 

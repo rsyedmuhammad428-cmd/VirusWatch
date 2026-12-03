@@ -50,6 +50,19 @@ def build_parser() -> argparse.ArgumentParser:
     ingest.add_argument("--raw-dir", type=Path, help="Archive the downloaded file here")
     ingest.add_argument("--json", action="store_true", help="Machine-readable summary")
 
+    due = sub.add_parser(
+        "ingest-due",
+        help="One scheduler pass: refresh every enabled source whose next check is due (for cron)",
+    )
+    due.add_argument("--json", action="store_true", help="Machine-readable summary")
+
+    scheduler = sub.add_parser(
+        "scheduler", help="Long-running worker: check for due sources every --tick seconds"
+    )
+    scheduler.add_argument(
+        "--tick", type=int, help="Seconds between checks (default: INGESTION_SCHEDULER_TICK_SECONDS)"
+    )
+
     notify = sub.add_parser(
         "notify", help="Run one email cycle: queue due digests/alerts, send, record"
     )
@@ -192,6 +205,57 @@ async def _ingest(args: argparse.Namespace) -> int:
     else:
         print(format_summary(summary))
     return exit_code(summary.status)
+
+
+async def _ingest_due(args: argparse.Namespace) -> int:
+    from app.config import get_settings
+    from app.core.logging_config import configure_logging
+    from app.db import Database
+    from app.ingestion.scheduler import build_scheduler
+
+    settings = get_settings()
+    configure_logging(settings.log_level, json_logs=settings.environment != "development")
+    db = Database(_require_db_url(settings), pool_size=2)
+    try:
+        summaries = await build_scheduler(db, settings).run_due()
+    finally:
+        await db.dispose()
+
+    if args.json:
+        print(json.dumps([asdict(s) for s in summaries], default=str, indent=2))
+    elif not summaries:
+        print("No source is due for a check.")
+    else:
+        print("\n\n".join(format_summary(s) for s in summaries))
+    codes = [exit_code(s.status) for s in summaries]
+    return max(codes, default=EXIT_OK)
+
+
+async def _scheduler(args: argparse.Namespace) -> int:
+    import signal
+
+    from app.config import get_settings
+    from app.core.logging_config import configure_logging
+    from app.db import Database
+    from app.ingestion.scheduler import build_scheduler
+
+    settings = get_settings()
+    configure_logging(settings.log_level, json_logs=settings.environment != "development")
+    tick = args.tick or settings.ingestion_scheduler_tick_seconds
+    stop = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        try:
+            loop.add_signal_handler(sig, stop.set)
+        except NotImplementedError:  # Windows: Ctrl+C still raises KeyboardInterrupt
+            pass
+    db = Database(_require_db_url(settings), pool_size=2)
+    print(f"Checking for due sources every {tick}s. Ctrl+C to stop.")
+    try:
+        await build_scheduler(db, settings).run_forever(tick_seconds=tick, stop=stop)
+    finally:
+        await db.dispose()
+    return EXIT_OK
 
 
 def format_analysis_summary(s) -> str:
@@ -413,7 +477,7 @@ async def _sources() -> int:
 
     from app.config import get_settings
     from app.db import Database
-    from app.ingestion.connectors import available_sources
+    from app.ingestion.connectors import fetch_mode
 
     db = Database(_require_db_url(get_settings()), pool_size=1)
     try:
@@ -428,11 +492,10 @@ async def _sources() -> int:
             ).all()
     finally:
         await db.dispose()
-    implemented = set(available_sources())
-    print(f"{'slug':26} {'enabled':8} {'connector':10} cadence")
+    labels = {"remote": "automatic", "local_files": "manual files", None: "none"}
+    print(f"{'slug':26} {'enabled':8} {'connector':13} cadence")
     for slug, enabled, cadence in rows:
-        connector = "yes" if slug in implemented else "no"
-        print(f"{slug:26} {enabled!s:8} {connector:10} {cadence or '-'}")
+        print(f"{slug:26} {enabled!s:8} {labels[fetch_mode(slug)]:13} {cadence or '-'}")
     return EXIT_OK
 
 
@@ -441,6 +504,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         if args.command == "ingest":
             return asyncio.run(_ingest(args))
+        if args.command == "ingest-due":
+            return asyncio.run(_ingest_due(args))
+        if args.command == "scheduler":
+            try:
+                return asyncio.run(_scheduler(args))
+            except KeyboardInterrupt:
+                return EXIT_OK
         if args.command == "analyze":
             return asyncio.run(_analyze(args))
         if args.command == "notify":

@@ -1,0 +1,98 @@
+{
+  "_comment": "All experiment parameters. Changing anything here changes the run id (config hash).",
+  "seed": 20261113,
+  "burn_in_weeks": 26,
+  "series": [
+    {
+      "name": "PK_FLUNET_SENT",
+      "source": "who_flunet",
+      "country_code": "PK",
+      "indicator": "influenza_positivity",
+      "stream": "sentinel"
+    },
+    {
+      "name": "US_FLUNET_SENT",
+      "source": "who_flunet",
+      "country_code": "US",
+      "indicator": "influenza_positivity",
+      "stream": "sentinel"
+    },
+    {
+      "name": "US_FLUNET_NONSENT",
+      "source": "who_flunet",
+      "country_code": "US",
+      "indicator": "influenza_positivity",
+      "stream": "nonsentinel"
+    },
+    {
+      "name": "US_FLUVIEW_CLIN",
+      "source": "cdc_fluview",
+      "country_code": "US",
+      "indicator": "influenza_positivity_clinical",
+      "stream": "undefined"
+    },
+    {
+      "name": "US_FLUVIEW_PHL",
+      "source": "cdc_fluview",
+      "country_code": "US",
+      "indicator": "influenza_positivity_public_health",
+      "stream": "undefined"
+    }
+  ],
+  "descriptive_only_series": [
+    {
+      "name": "PK_FLUNET_NONSENT",
+      "source": "who_flunet",
+      "country_code": "PK",
+      "indicator": "influenza_positivity",
+      "stream": "nonsentinel",
+      "reason": "Too few observed weeks for prospective screening; reported descriptively."
+    }
+  ],
+  "missingness": {
+    "rates": [
+      0.05,
+      0.1,
+      0.2,
+      0.3
+    ],
+    "patterns": {
+      "mcar": null,
+      "block4": 4
+    },
+    "policies": [
+      "aware",
+      "zero_fill",
+      "interpolate"
+    ],
+    "replicates": 30
+  },
+  "delay": {
+    "weeks": [
+      0,
+      1,
+      2,
+      4
+    ]
+  },
+  "injection": {
+    "deltas_pp": [
+      3,
+      6,
+      10
+    ],
+    "lengths_weeks": [
+      1,
+      3
+    ],
+    "events_per_replicate": 3,
+    "min_spacing_weeks": 12,
+    "replicates": 50
+  },
+  "pooled_series": [
+    "PK_FLUNET_SENT",
+    "US_FLUVIEW_CLIN",
+    "US_FLUVIEW_PHL"
+  ],
+  "_pooled_comment": "Pooled summaries use only independent data streams. WHO FluNet's US sentinel and non-sentinel series re-publish CDC FluView public-health-lab and clinical-lab positivity (r = 0.9986 and 0.99999 over 94 aligned weeks; see e0_descriptive/source_overlap.csv), so they are analysed per series as a duplicate-channel check only."
+}

@@ -17,6 +17,7 @@ from app.ingestion.countries import SUPPORTED_COUNTRIES
 from app.ingestion.errors import AlreadyRunningError, IngestionError, PersistenceError
 from app.ingestion.models import ObservationRecord, PersistOutcome
 from app.ingestion.ports import PreviousRun, RunResult, SourceRecord
+from app.ingestion.scheduler import SourceSchedule
 from app.ingestion.serialization import observation_to_json
 
 log = logging.getLogger(__name__)
@@ -159,3 +160,46 @@ class SqlIngestionRepository:
             )
             if outcome.rowcount != 1:
                 raise PersistenceError(f"Run {run_id} was not in 'running' state when finishing.")
+
+
+class SqlScheduleRepository:
+    def __init__(self, db: Database) -> None:
+        self._db = db
+
+    async def claim_due(self, slugs: list[str]) -> list[SourceSchedule]:
+        if not slugs:
+            return []
+        async with self._db.session() as conn:
+            rows = (
+                (await conn.execute(text(sql.CLAIM_DUE_SOURCES), {"slugs": json.dumps(slugs)}))
+                .mappings()
+                .all()
+            )
+        return [_schedule(r) for r in rows]
+
+    async def get_schedule(self, slug: str) -> SourceSchedule | None:
+        async with self._db.session(read_only=True) as conn:
+            row = (await conn.execute(text(sql.GET_SCHEDULE), {"slug": slug})).mappings().first()
+        return _schedule(row) if row else None
+
+    async def record_outcome(
+        self, source_id: UUID, *, delay: timedelta | None, consecutive_failures: int
+    ) -> None:
+        async with self._db.session() as conn:
+            await conn.execute(
+                text(sql.RECORD_SCHEDULE_OUTCOME),
+                {
+                    "source_id": str(source_id),
+                    "delay_seconds": delay.total_seconds() if delay is not None else None,
+                    "consecutive_failures": consecutive_failures,
+                },
+            )
+
+
+def _schedule(row) -> SourceSchedule:
+    return SourceSchedule(
+        id=row["id"],
+        slug=row["slug"],
+        interval_minutes=row["fetch_interval_minutes"],
+        consecutive_failures=row["consecutive_failures"],
+    )

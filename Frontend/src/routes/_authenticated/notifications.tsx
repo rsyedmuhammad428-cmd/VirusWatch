@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Bell, ExternalLink } from "lucide-react";
 
 import { AppLayout } from "@/components/app-layout";
+import { NotificationPreferencesForm } from "@/components/notification-preferences";
 import { BackendStateCard, EmptyState, ErrorState, TableSkeleton, UnavailableSection } from "@/components/data-states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -112,21 +113,18 @@ function NotificationsPage() {
           <CardHeader>
             <CardTitle className="text-base">Notification preferences</CardTitle>
             <CardDescription>
-              Digest frequency, selected diseases, regions and alert categories.
+              Digest frequency, delivery time, selected diseases and statistical-flag alerts.
             </CardDescription>
           </CardHeader>
           <CardContent>
             {!ready ? (
               <UnavailableSection
                 title="Preferences"
-                endpoint="/api/notifications/preferences"
+                endpoint="/api/v1/me/notifications"
                 reason="Preferences are stored and applied by the backend, which also controls all email delivery and event-trigger decisions."
               />
             ) : (
-              <EmptyState
-                title="Preferences unavailable"
-                description="The backend has not provided its preferences endpoint yet. Nothing is sent from the browser — all delivery happens server-side."
-              />
+              <NotificationPreferencesForm status={status} />
             )}
           </CardContent>
         </Card>

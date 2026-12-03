@@ -1,11 +1,14 @@
 # Surveillance and sources API (Phase 4)
 
 Base path `/api/v1`. Public endpoints need no token and run as the database role `anon`, so
-row-level security decides what is visible. Errors use the standard envelope
+row-level security decides what is visible. The `/surveillance/*` reads also accept an optional
+bearer token: a signed-in caller then runs as `authenticated` with their own claims, so an
+administrator additionally sees restricted sources (migration 0014). An invalid token is a 401,
+never a silent downgrade. Errors use the standard envelope
 `{"error": {"code", "message", "request_id"}}`.
 
-**Status: written but not yet run.** FastAPI could not be installed in the build environment, so the
-HTTP layer has never been started. The SQL (against PostgreSQL 16), the response builders and the
+**Status (2026-11-14): running.** The HTTP layer is served locally and these routes answer against
+the live database. The note below about synthetic samples still applies to `docs/samples/`. The SQL (against PostgreSQL 16), the response builders and the
 router/SQL parameter contract are tested. The samples in `docs/samples/` were produced by running
 those real pieces on the **synthetic** fixture, not by calling a server.
 
@@ -24,6 +27,7 @@ means "not reported" and is never zero. Every series states its `geographic_reso
 | `GET /sources` | public | Sources, cadence, and whether their terms have been reviewed |
 | `GET /sources/status` | public | Last successful run and newest period per source (no error text) |
 | `GET /sources/{id}/runs` | admin | Ingestion run history including error summaries |
+| `POST /sources/{slug}/refresh` | admin | Fetch the latest data for one source now (202; 409 if a refresh is already running) |
 
 Common filters: `country` (ISO alpha-2, e.g. `PK`), `disease`, `indicator`, `stream`
 (`sentinel`/`nonsentinel`/`undefined`), `date_from`, `date_to` (periods overlapping the range).

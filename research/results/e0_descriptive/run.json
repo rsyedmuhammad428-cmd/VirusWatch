@@ -1,0 +1,208 @@
+{
+  "experiment": "e0_descriptive",
+  "executed_at_utc": "2026-11-13T22:13:10.979769+00:00",
+  "runtime_seconds": 0.6,
+  "snapshot": {
+    "id": "public_20261113T215145Z",
+    "sha256": "c82fcfee5eafced17bbf45fe9a039f406e33b3018dfa0c626001c53864874e23",
+    "created_at": "2026-11-13T21:51:45.071189+00:00",
+    "excluded": "pk_nih_weekly_bulletin (restricted; NIH permission pending) - excluded by RLS"
+  },
+  "series": {
+    "PK_FLUNET_SENT": {
+      "source": "who_flunet",
+      "country": "PK",
+      "stream": "sentinel",
+      "first_period_start": "2024-12-30",
+      "last_period_end": "2026-11-08",
+      "weeks": 97,
+      "missing_in_source": 24,
+      "geographic_level": "national"
+    },
+    "US_FLUNET_SENT": {
+      "source": "who_flunet",
+      "country": "US",
+      "stream": "sentinel",
+      "first_period_start": "2024-12-30",
+      "last_period_end": "2026-11-01",
+      "weeks": 96,
+      "missing_in_source": 0,
+      "geographic_level": "national"
+    },
+    "US_FLUNET_NONSENT": {
+      "source": "who_flunet",
+      "country": "US",
+      "stream": "nonsentinel",
+      "first_period_start": "2024-12-30",
+      "last_period_end": "2026-11-01",
+      "weeks": 96,
+      "missing_in_source": 0,
+      "geographic_level": "national"
+    },
+    "US_FLUVIEW_CLIN": {
+      "source": "cdc_fluview",
+      "country": "US",
+      "stream": "undefined",
+      "first_period_start": "2023-10-01",
+      "last_period_end": "2026-10-17",
+      "weeks": 159,
+      "missing_in_source": 0,
+      "geographic_level": "national"
+    },
+    "US_FLUVIEW_PHL": {
+      "source": "cdc_fluview",
+      "country": "US",
+      "stream": "undefined",
+      "first_period_start": "2023-10-01",
+      "last_period_end": "2026-10-17",
+      "weeks": 159,
+      "missing_in_source": 0,
+      "geographic_level": "national"
+    },
+    "PK_FLUNET_NONSENT": {
+      "source": "who_flunet",
+      "country": "PK",
+      "stream": "nonsentinel",
+      "first_period_start": "2026-02-02",
+      "last_period_end": "2026-11-08",
+      "weeks": 40,
+      "missing_in_source": 25,
+      "geographic_level": "national"
+    }
+  },
+  "config": {
+    "_comment": "All experiment parameters. Changing anything here changes the run id (config hash).",
+    "seed": 20261113,
+    "burn_in_weeks": 26,
+    "series": [
+      {
+        "name": "PK_FLUNET_SENT",
+        "source": "who_flunet",
+        "country_code": "PK",
+        "indicator": "influenza_positivity",
+        "stream": "sentinel"
+      },
+      {
+        "name": "US_FLUNET_SENT",
+        "source": "who_flunet",
+        "country_code": "US",
+        "indicator": "influenza_positivity",
+        "stream": "sentinel"
+      },
+      {
+        "name": "US_FLUNET_NONSENT",
+        "source": "who_flunet",
+        "country_code": "US",
+        "indicator": "influenza_positivity",
+        "stream": "nonsentinel"
+      },
+      {
+        "name": "US_FLUVIEW_CLIN",
+        "source": "cdc_fluview",
+        "country_code": "US",
+        "indicator": "influenza_positivity_clinical",
+        "stream": "undefined"
+      },
+      {
+        "name": "US_FLUVIEW_PHL",
+        "source": "cdc_fluview",
+        "country_code": "US",
+        "indicator": "influenza_positivity_public_health",
+        "stream": "undefined"
+      }
+    ],
+    "descriptive_only_series": [
+      {
+        "name": "PK_FLUNET_NONSENT",
+        "source": "who_flunet",
+        "country_code": "PK",
+        "indicator": "influenza_positivity",
+        "stream": "nonsentinel",
+        "reason": "Too few observed weeks for prospective screening; reported descriptively."
+      }
+    ],
+    "missingness": {
+      "rates": [
+        0.05,
+        0.1,
+        0.2,
+        0.3
+      ],
+      "patterns": {
+        "mcar": null,
+        "block4": 4
+      },
+      "policies": [
+        "aware",
+        "zero_fill",
+        "interpolate"
+      ],
+      "replicates": 30
+    },
+    "delay": {
+      "weeks": [
+        0,
+        1,
+        2,
+        4
+      ]
+    },
+    "injection": {
+      "deltas_pp": [
+        3,
+        6,
+        10
+      ],
+      "lengths_weeks": [
+        1,
+        3
+      ],
+      "events_per_replicate": 3,
+      "min_spacing_weeks": 12,
+      "replicates": 50
+    },
+    "pooled_series": [
+      "PK_FLUNET_SENT",
+      "US_FLUVIEW_CLIN",
+      "US_FLUVIEW_PHL"
+    ],
+    "_pooled_comment": "Pooled summaries use only independent data streams. WHO FluNet's US sentinel and non-sentinel series re-publish CDC FluView public-health-lab and clinical-lab positivity (r = 0.9986 and 0.99999 over 94 aligned weeks; see e0_descriptive/source_overlap.csv), so they are analysed per series as a duplicate-channel check only."
+  },
+  "config_hash": "70162b3b3d1b",
+  "engine": {
+    "module": "app.analysis.engine",
+    "methodology_version": "1.0.0",
+    "parameters": {
+      "stale_after_days": 28,
+      "rolling_window_weeks": 4,
+      "rolling_min_points": 3,
+      "trend_window_weeks": 8,
+      "trend_min_points": 6,
+      "trend_alpha": 0.1,
+      "baseline_window_weeks": 8,
+      "baseline_min_points": 6,
+      "seasonal_years": 5,
+      "seasonal_half_width_weeks": 2,
+      "seasonal_min_years": 3,
+      "seasonal_min_points": 12,
+      "exclude_ranges": [],
+      "elevated_z": 2.0,
+      "anomaly_z": 3.5,
+      "rules": {
+        "influenza_positivity": {
+          "min_abs_increase": 2.0,
+          "min_scale": 1.0
+        }
+      }
+    }
+  },
+  "comparators": "research/vwexp/methods.py (moving_avg, historical, seasonal; k=2 SD)",
+  "software": {
+    "python": "3.14.3",
+    "numpy": "2.5.2"
+  },
+  "git": {
+    "commit": "f4353806527692676f9e48570dc926bb855f67e1",
+    "uncommitted_changes": true
+  }
+}

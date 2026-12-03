@@ -1,0 +1,255 @@
+{
+  "disease": "influenza",
+  "review": "Verbatim excerpts checked by scripts/build_guidance.py; topic tags assigned by VirusWatch. Review by a public-health professional is recommended before relying on the tagging.",
+  "sources": [
+    {
+      "id": "who_influenza_fact_sheet",
+      "title": "Influenza (seasonal) - WHO fact sheet",
+      "publisher": "World Health Organization",
+      "url": "https://www.who.int/news-room/fact-sheets/detail/influenza-(seasonal)",
+      "published": "2025-02-28",
+      "retrieved_at": "2026-11-14T10:40:21+00:00",
+      "sha256": "ac618655248c78c65f73c6cd14b1d2ff5fade31292ef4cc72947d9b844964786",
+      "licence": "WHO publication, CC BY-NC-SA 3.0 IGO (quoted with attribution)",
+      "authority_level": "official"
+    }
+  ],
+  "passages": [
+    {
+      "id": "who-prev-vaccine",
+      "section": "Prevention",
+      "topics": [
+        "prevention",
+        "vaccination",
+        "children"
+      ],
+      "lead": "Vaccination is the best way to prevent influenza.",
+      "items": [],
+      "source_id": "who_influenza_fact_sheet"
+    },
+    {
+      "id": "who-prev-annual",
+      "section": "Prevention",
+      "topics": [
+        "prevention",
+        "vaccination"
+      ],
+      "lead": "Immunity from vaccination goes away over time so annual vaccination is recommended to protect against influenza.",
+      "items": [],
+      "source_id": "who_influenza_fact_sheet"
+    },
+    {
+      "id": "who-prev-other",
+      "section": "Prevention",
+      "topics": [
+        "prevention",
+        "children",
+        "transmission"
+      ],
+      "lead": "Other ways to prevent influenza:",
+      "items": [
+        "wash and dry your hands regularly",
+        "cover your mouth and nose when coughing or sneezing",
+        "dispose of tissues correctly",
+        "stay home when feeling unwell",
+        "avoid close contact with sick people",
+        "avoid touching your eyes, nose or mouth."
+      ],
+      "source_id": "who_influenza_fact_sheet"
+    },
+    {
+      "id": "who-prev-groups",
+      "section": "Prevention",
+      "topics": [
+        "prevention",
+        "vaccination",
+        "children",
+        "high_risk"
+      ],
+      "lead": "Annual vaccination is recommended for:",
+      "items": [
+        "pregnant women",
+        "children aged 6 months to 5 years",
+        "people over age 65",
+        "people with chronic medical conditions",
+        "health workers."
+      ],
+      "source_id": "who_influenza_fact_sheet"
+    },
+    {
+      "id": "who-prev-highrisk",
+      "section": "Prevention",
+      "topics": [
+        "prevention",
+        "vaccination",
+        "high_risk",
+        "children"
+      ],
+      "lead": "Vaccination is especially important for people at high risk of influenza complications and their carers.",
+      "items": [],
+      "source_id": "who_influenza_fact_sheet"
+    },
+    {
+      "id": "who-spread-overview",
+      "section": "Overview",
+      "topics": [
+        "transmission"
+      ],
+      "lead": "Influenza spreads easily between people when they cough or sneeze.",
+      "items": [],
+      "source_id": "who_influenza_fact_sheet"
+    },
+    {
+      "id": "who-spread",
+      "section": "Transmission",
+      "topics": [
+        "transmission",
+        "prevention"
+      ],
+      "lead": "Seasonal influenza spreads easily, with rapid transmission in crowded areas including schools and nursing homes. When an infected person coughs or sneezes, droplets containing viruses (infectious droplets) are dispersed into the air and can infect persons in close proximity. The virus can also be spread by hands contaminated with influenza viruses. To prevent transmission, people should cover their mouth and nose with a tissue when coughing and wash their hands regularly.",
+      "items": [],
+      "source_id": "who_influenza_fact_sheet"
+    },
+    {
+      "id": "who-risk-groups",
+      "section": "Epidemiology",
+      "topics": [
+        "children",
+        "high_risk"
+      ],
+      "lead": "People at greater risk of severe disease or complications when infected are pregnant women, children under 5 years of age, older people, individuals with chronic medical conditions (such as chronic cardiac, pulmonary, renal, metabolic, neurodevelopmental, liver or hematologic diseases) and individuals with immunosuppressive conditions/treatments (such as HIV, receiving chemotherapy or steroids, or malignancy).",
+      "items": [],
+      "source_id": "who_influenza_fact_sheet"
+    },
+    {
+      "id": "who-symptoms",
+      "section": "Signs and symptoms",
+      "topics": [
+        "symptoms",
+        "if_sick"
+      ],
+      "lead": "Symptoms include:",
+      "items": [
+        "sudden onset of fever",
+        "cough (usually dry)",
+        "headache",
+        "muscle and joint pain",
+        "severe malaise (feeling unwell)",
+        "sore throat",
+        "runny nose."
+      ],
+      "source_id": "who_influenza_fact_sheet"
+    },
+    {
+      "id": "who-sick-mild",
+      "section": "Treatment",
+      "topics": [
+        "if_sick",
+        "children"
+      ],
+      "lead": "People with mild symptoms should:",
+      "items": [
+        "stay home to avoid infecting other people",
+        "rest",
+        "drink plenty of fluids",
+        "treat other symptoms such as fever",
+        "seek medical care if symptoms get worse."
+      ],
+      "source_id": "who_influenza_fact_sheet"
+    },
+    {
+      "id": "who-sick-severe",
+      "section": "Treatment",
+      "topics": [
+        "if_sick",
+        "high_risk"
+      ],
+      "lead": "People with severe symptoms or other medical conditions should seek medical care.",
+      "items": [],
+      "source_id": "who_influenza_fact_sheet"
+    },
+    {
+      "id": "who-sick-antivirals",
+      "section": "Treatment",
+      "topics": [
+        "if_sick",
+        "high_risk",
+        "children"
+      ],
+      "lead": "People at high risk or with severe symptoms should be treated with antiviral medications as soon as possible. They include people who are:",
+      "items": [
+        "pregnant",
+        "children under 59 months of age",
+        "aged 65 years and older",
+        "living with other chronic illnesses",
+        "receiving chemotherapy",
+        "living with suppressed immune systems due to HIV or other conditions."
+      ],
+      "source_id": "who_influenza_fact_sheet"
+    },
+    {
+      "id": "who-sick-warning",
+      "section": "Signs and symptoms",
+      "topics": [
+        "if_sick",
+        "symptoms",
+        "high_risk"
+      ],
+      "lead": "Influenza can worsen symptoms of other chronic diseases. In severe cases influenza can lead to pneumonia and sepsis. People with other medical issues or who have severe symptoms should seek medical care.",
+      "items": [],
+      "source_id": "who_influenza_fact_sheet"
+    }
+  ],
+  "links": [
+    {
+      "title": "CDC: Healthy Habits to Prevent Flu",
+      "publisher": "US Centers for Disease Control and Prevention",
+      "url": "https://www.cdc.gov/flu/prevention/actions-prevent-flu.html",
+      "topics": [
+        "prevention",
+        "transmission",
+        "vaccination"
+      ]
+    },
+    {
+      "title": "CDC: How Flu Spreads",
+      "publisher": "US Centers for Disease Control and Prevention",
+      "url": "https://www.cdc.gov/flu/spread/index.html",
+      "topics": [
+        "transmission"
+      ]
+    },
+    {
+      "title": "CDC: Flu and Children",
+      "publisher": "US Centers for Disease Control and Prevention",
+      "url": "https://www.cdc.gov/flu/highrisk/children.html",
+      "topics": [
+        "children",
+        "high_risk"
+      ]
+    },
+    {
+      "title": "CDC: Flu - What To Do If You Get Sick",
+      "publisher": "US Centers for Disease Control and Prevention",
+      "url": "https://www.cdc.gov/flu/takingcare/index.html",
+      "topics": [
+        "if_sick",
+        "symptoms"
+      ]
+    },
+    {
+      "title": "NIH Pakistan: Advisory for Influenza (December 2025)",
+      "publisher": "National Institutes of Health, Pakistan",
+      "url": "https://www.nih.org.pk/wp-content/uploads/2025/12/Advisory%20for%20Influenza%20-%20Dec%202025.pdf",
+      "topics": [
+        "prevention",
+        "transmission",
+        "vaccination",
+        "children",
+        "high_risk",
+        "if_sick",
+        "symptoms"
+      ]
+    }
+  ]
+}

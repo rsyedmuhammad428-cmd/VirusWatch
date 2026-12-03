@@ -126,7 +126,29 @@ def test_classify_intent_both_when_question_wants_numbers_and_explanation():
 
 
 def test_classify_intent_defaults_to_guidance_for_ambiguous_text():
-    assert classify_intent("Tell me about the situation.") == "guidance"
+    assert classify_intent("Can you help me?") == "guidance"
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["Tell me about the situation.", "What is the influenza activity level in Pakistan?"],
+)
+def test_overview_questions_fetch_data_and_documents(text):
+    assert classify_intent(text) == "both"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "How has influenza in Pakistan changed over the last few weeks?",
+        "Compare this week with last month",
+        "How many specimens were tested?",
+        "Is H3N2 going up?",
+        "Weekly influenza in Pakistan",
+    ],
+)
+def test_trend_and_measure_questions_are_numerical(text):
+    assert classify_intent(text) == "numerical"
 
 
 # --- full workflow: no evidence ------------------------------------------------------------------
@@ -142,12 +164,13 @@ async def test_no_evidence_at_all_returns_insufficient_evidence_answer():
     )
     assert answer.insufficient_evidence
     assert answer.answer_text == INSUFFICIENT_EVIDENCE_TEXT
-    assert answer.citations == ()
+    # Only fixed official reference links; never data/document/signal citations.
+    assert {c.kind for c in answer.citations} <= {"reference"}
 
 
-async def test_llm_none_with_evidence_present_still_returns_insufficient_evidence():
+async def test_llm_none_with_evidence_returns_code_rendered_data_only_answer():
     # `llm=None` is a valid, fully-testable configuration (Gemini not configured yet) -- the
-    # workflow must never fabricate an answer when it has evidence but no model to draft with.
+    # workflow must never fabricate model text, but it can still show the verified evidence.
     answer = await answer_question(
         make_question("How many dengue cases in Pakistan this week?"),
         structured_source=FakeStructuredDataSource(observations=[_obs()]),
@@ -155,8 +178,11 @@ async def test_llm_none_with_evidence_present_still_returns_insufficient_evidenc
         retriever=FakeDocumentRetriever(documents=[]),
         llm=None,
     )
-    assert answer.insufficient_evidence
+    assert answer.answer_mode == "data_only"
+    assert not answer.insufficient_evidence  # evidence exists; only the AI text is missing
     assert answer.model_identifier is None
+    assert answer.facts and answer.facts[0].kind == "observed"
+    assert "not available" in answer.answer_text
 
 
 # --- full workflow: numerical intent only retrieves structured data -----------------------------
@@ -166,6 +192,22 @@ async def test_numerical_question_only_fetches_structured_evidence():
     structured = FakeStructuredDataSource(observations=[_obs()])
     retriever = FakeDocumentRetriever(documents=[_doc()])
     answer = await answer_question(
+        make_question("How many cases were reported this week?"),
+        structured_source=structured,
+        embedder=FakeEmbeddingProvider(),
+        retriever=retriever,
+        llm=FakeLLMProvider(answers=["Positivity was 12.5% [S1]."]),
+    )
+    assert structured.last_call is not None
+    assert retriever.last_call is None  # no disease in scope: guidance retrieval never ran
+    assert not answer.insufficient_evidence
+    assert answer.citations[0].marker == "[S1]"
+
+
+async def test_numerical_question_about_a_disease_also_searches_its_guidance():
+    structured = FakeStructuredDataSource(observations=[_obs()])
+    retriever = FakeDocumentRetriever(documents=[_doc()])
+    await answer_question(
         make_question("How many dengue cases in Pakistan this week?"),
         structured_source=structured,
         embedder=FakeEmbeddingProvider(),
@@ -173,9 +215,8 @@ async def test_numerical_question_only_fetches_structured_evidence():
         llm=FakeLLMProvider(answers=["Positivity was 12.5% [S1]."]),
     )
     assert structured.last_call is not None
-    assert retriever.last_call is None  # guidance retrieval never ran
-    assert not answer.insufficient_evidence
-    assert answer.citations[0].marker == "[S1]"
+    # So the answer can carry approved prevention guidance for that disease next to the data.
+    assert retriever.last_call == {"country_code": "PK", "disease": "dengue", "match_count": 6}
 
 
 async def test_guidance_question_only_fetches_document_evidence():
@@ -255,7 +296,7 @@ async def test_a_draft_with_a_fabricated_citation_triggers_one_retry_then_succee
     assert answer.answer_text == "Rate is 12.5% [S1]."
 
 
-async def test_retries_are_bounded_and_eventually_fall_back_to_insufficient_evidence():
+async def test_retries_are_bounded_and_unverified_text_is_never_shown():
     llm = FakeLLMProvider(answers=["Always fabricated [S99]."])  # never cites correctly
     answer = await answer_question(
         make_question("What is the influenza rate?"),
@@ -265,9 +306,12 @@ async def test_retries_are_bounded_and_eventually_fall_back_to_insufficient_evid
         llm=llm,
     )
     assert len(llm.calls) == 2  # MAX_GENERATION_ATTEMPTS
-    assert answer.insufficient_evidence
-    assert answer.answer_text == INSUFFICIENT_EVIDENCE_TEXT
+    assert answer.answer_mode == "data_only"
+    assert "Always fabricated" not in answer.answer_text  # discarded, never shown to the user
+    assert "S99" not in answer.answer_text
+    assert answer.facts  # the verified evidence is still shown
     assert "could not be verified" in " ".join(answer.limitations)
+    assert answer.model_identifier is None  # no model text was accepted
 
 
 async def test_provider_failure_is_handled_gracefully_not_raised():
@@ -279,8 +323,9 @@ async def test_provider_failure_is_handled_gracefully_not_raised():
         retriever=FakeDocumentRetriever(documents=[]),
         llm=llm,
     )
-    assert answer.insufficient_evidence
-    assert answer.answer_text == INSUFFICIENT_EVIDENCE_TEXT
+    assert answer.answer_mode == "data_only"
+    assert answer.facts
+    assert "not available" in answer.answer_text
 
 
 # --- helper functions: citations / periods / timestamps / limitations ---------------------------
@@ -323,7 +368,9 @@ def test_build_limitations_flags_research_grade_documents():
 
 def test_build_limitations_empty_when_everything_is_clean():
     bundle = EvidenceBundle(structured=(_obs(),), documents=(_doc(),))
-    assert build_limitations(bundle, "both") == ()
+    # The only standing note on clean numeric data is the reporting-delay caveat.
+    notes = build_limitations(bundle, "both")
+    assert len(notes) == 1 and "delay" in notes[0]
 
 
 # --- "currently most prevalent" signal feature -----------------------------------------------

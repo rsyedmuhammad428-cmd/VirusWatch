@@ -87,6 +87,31 @@ async def public_conn(db: Annotated[Database, Depends(get_db)]) -> AsyncIterator
         yield conn
 
 
+async def viewer_conn(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
+    verifier: Annotated[TokenVerifier, Depends(get_verifier)],
+    db: Annotated[Database, Depends(get_db)],
+) -> AsyncIterator[AsyncConnection]:
+    """Read-only connection for data endpoints that serve both visitors and signed-in users.
+
+    No token: role `anon`. A valid token: role `authenticated` with the caller's claims, so RLS
+    can show restricted sources to administrators only (migration 0014). An invalid token is an
+    error, never a silent downgrade to anonymous access."""
+    if credentials is None:
+        async with db.session("anon", read_only=True) as conn:
+            yield conn
+        return
+    if credentials.scheme.lower() != "bearer":
+        raise AppError(401, "unauthorized", "Bearer token required.")
+    user = await verifier.averify(credentials.credentials)
+    if user.is_anonymous:
+        async with db.session("anon", read_only=True) as conn:
+            yield conn
+        return
+    async with db.session("authenticated", claims=user.db_claims, read_only=True) as conn:
+        yield conn
+
+
 async def service_conn(db: Annotated[Database, Depends(get_db)]) -> AsyncIterator[AsyncConnection]:
     """Read-only backend connection. Only for endpoints that expose a deliberately chosen subset
     of operational data (never pass its rows to a client unfiltered)."""

@@ -11,3 +11,11 @@ __pycache__/
 data/raw/
 supabase/.temp/
 supabase/.branches/
+
+uvicorn-local.err.log
+node_modules/
+*.log
+*.patch
+dist/
+# WHO FluNet terms: the frozen research snapshot must not be published until WHO confirms
+research/data/snapshots/

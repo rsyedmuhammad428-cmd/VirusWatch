@@ -8,6 +8,7 @@ construction logic covered by tests/ai/test_service.py (which stubs the DB conne
 
 from __future__ import annotations
 
+from collections import OrderedDict
 from datetime import UTC, datetime
 from typing import Any
 
@@ -22,11 +23,13 @@ from app.ai.models import (
     StructuredSignal,
     WorkflowAnswer,
 )
+from app.ai.resilient import ResilientLLMProvider
 from app.ai.workflow import answer_question
 from app.config import Settings
 from app.rag.sql_repository import SqlRagRepository
 from app.surveillance import queries
 from app.surveillance import service as surveillance_service
+
 
 async def _fetch(conn: AsyncConnection, statement: str, params: dict[str, Any]) -> list[Any]:
     return list((await conn.execute(text(statement), params)).mappings().all())
@@ -58,8 +61,14 @@ class _DbStructuredDataSource:
                 "disease": disease,
                 "indicator": None,
                 "stream": None,
+                "geography": None,
+                "source": None,
+                "data_status": None,
+                "q": None,
                 "date_from": None,
                 "date_to": None,
+                "sort": "period_start",
+                "order": "desc",
                 "limit": limit,
                 "offset": 0,
             },
@@ -124,7 +133,29 @@ def _to_structured_observation(row: Any) -> StructuredObservation:
         quality_flags=tuple(quality_flags or ()),
         source_slug=row["source_slug"],
         retrieved_at=retrieved_at,
+        observation_id=_opt(row, "observation_id"),
+        source_name=_opt(row, "source_name"),
+        source_publisher=_opt(row, "source_publisher"),
+        source_url=_opt(row, "source_url"),
+        license_name=_opt(row, "license_name"),
+        terms_verified=_opt(row, "terms_verified"),
+        pathogen=_opt(row, "pathogen"),
+        numerator=_float(_opt(row, "numerator")),
+        denominator=_float(_opt(row, "denominator")),
     )
+
+
+def _float(value: Any) -> float | None:
+    return float(value) if value is not None else None
+
+
+def _opt(row: Any, key: str) -> Any:
+    """Provenance columns the query returns; tolerate rows (e.g. test stubs) that lack them."""
+    try:
+        value = row[key]
+    except (KeyError, IndexError):
+        return None
+    return str(value) if key == "observation_id" and value is not None else value
 
 
 class _RagDocumentRetriever:
@@ -195,13 +226,23 @@ class AskService:
         """
         api_key = self._settings.gemini_api_key.get_secret_value()
         try:
-            embedder = GeminiEmbeddingProvider(
-                api_key, self._settings.gemini_embedding_model, self._settings.embedding_dimensions
+            embedder = _CachingEmbedder(
+                GeminiEmbeddingProvider(
+                    api_key,
+                    self._settings.gemini_embedding_model,
+                    self._settings.embedding_dimensions,
+                )
             )
         except LLMError:
             embedder = None
         try:
-            llm = GeminiLLMProvider(api_key, self._settings.gemini_model)
+            primary = GeminiLLMProvider(api_key, self._settings.gemini_model)
+            fallbacks = [
+                GeminiLLMProvider(api_key, name.strip())
+                for name in self._settings.gemini_fallback_models.split(",")
+                if name.strip() and name.strip() != self._settings.gemini_model
+            ]
+            llm = ResilientLLMProvider(primary, fallbacks)
         except LLMError:
             llm = None
         return embedder, llm
@@ -219,6 +260,36 @@ class AskService:
             retriever=retriever,
             llm=llm,
         )
+
+
+_EMBEDDING_CACHE_SIZE = 256
+_embedding_cache: OrderedDict[tuple[str, str], tuple[float, ...]] = OrderedDict()
+
+
+class _CachingEmbedder:
+    """Bounded in-process cache around an EmbeddingProvider. The same question (e.g. a suggested
+    follow-up chip clicked by many users) is embedded once, not once per request; embeddings are a
+    pure function of (model, text), so a cached vector is always the one the provider would return.
+    """
+
+    def __init__(self, inner: Any) -> None:
+        self._inner = inner
+
+    @property
+    def model_name(self) -> str:
+        return self._inner.model_name
+
+    async def embed_query(self, text: str) -> tuple[float, ...]:
+        key = (self._inner.model_name, text)
+        cached = _embedding_cache.get(key)
+        if cached is not None:
+            _embedding_cache.move_to_end(key)
+            return cached
+        vector = await self._inner.embed_query(text)
+        _embedding_cache[key] = vector
+        while len(_embedding_cache) > _EMBEDDING_CACHE_SIZE:
+            _embedding_cache.popitem(last=False)
+        return vector
 
 
 class _NullEmbedder:

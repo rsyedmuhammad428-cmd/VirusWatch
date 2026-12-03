@@ -70,7 +70,26 @@ async function authHeader(): Promise<string | null> {
   }
 }
 
-export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
+/**
+ * Human-readable message from an error body. The backend's envelope is
+ * {"error": {"code", "message", "request_id"}}; FastAPI defaults use {"detail"}.
+ */
+export function errorMessageFrom(payload: unknown, status: number): string {
+  if (payload && typeof payload === "object") {
+    const envelope = (payload as { error?: unknown }).error;
+    if (envelope && typeof envelope === "object" && "message" in envelope) {
+      const message = (envelope as { message: unknown }).message;
+      if (typeof message === "string" && message.trim()) return message;
+    }
+    if ("detail" in payload) {
+      const detail = (payload as { detail: unknown }).detail;
+      if (typeof detail === "string" && detail.trim()) return detail;
+    }
+  }
+  return `Request failed with status ${status}`;
+}
+
+async function send(path: string, options: RequestOptions, accept: string): Promise<Response> {
   const base = getConfiguredBaseUrl();
   if (!base) {
     throw new ApiError(
@@ -78,7 +97,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     );
   }
 
-  const headers: Record<string, string> = { Accept: "application/json" };
+  const headers: Record<string, string> = { Accept: accept };
   if (options.body !== undefined) headers["Content-Type"] = "application/json";
   const token = await authHeader();
   if (token) headers["Authorization"] = `Bearer ${token}`;
@@ -100,21 +119,29 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
 
   if (!response.ok) {
     let detail: unknown = null;
-    let message = `Request failed with status ${response.status}`;
     try {
-      const payload = await response.json();
-      detail = payload;
-      if (payload && typeof payload === "object" && "detail" in payload) {
-        message = String((payload as { detail: unknown }).detail);
-      }
+      detail = await response.json();
     } catch {
       // Non-JSON error body — keep the generic message.
     }
-    throw new ApiError(message, response.status, detail);
+    throw new ApiError(errorMessageFrom(detail, response.status), response.status, detail);
   }
+  return response;
+}
 
+export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const response = await send(path, options, "application/json");
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
+}
+
+/** A file download (e.g. CSV) with the response headers, for counts the server reports. */
+export async function apiDownload(
+  path: string,
+  options: RequestOptions = {},
+): Promise<{ blob: Blob; headers: Headers }> {
+  const response = await send(path, options, "text/csv, */*");
+  return { blob: await response.blob(), headers: response.headers };
 }
 
 /** Lightweight health/availability probe. Returns true when reachable. */
